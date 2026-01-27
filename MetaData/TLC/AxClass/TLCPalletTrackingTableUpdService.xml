@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCPalletTrackingTableUpdService</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Populates the Pallect Tracking tabless
+/// </summary>
+class TLCPalletTrackingTableUpdService extends SysOperationServiceBase
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>processRecords</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Updates Pallect Tracking tables
+    /// </summary>
+    /// <param name = "_shipmentTable">shipmentTable buffer</param>
+    public void processRecords(WHSShipmentTable _shipmentTable)
+    {
+        WHSLoadLine                 loadlines;
+        WHSLoadTable                loadTable;
+        TLCWHSPallet                whspallet;
+        TLCCustomerPallet           customerpallet;
+        TLCPalletTrackingTable      palletTrackingTable, palletTrackingtableUpd;
+        TLCPalletTrackingLine       palletTrackingLine;
+        WHSWorkAuditCaptureData     captureData;
+        WHSShipmentTable            shipmentTable;
+        WHSWorkTable                workTable;
+        WHSWorkLine                 workLine;
+        int                         totpalletcount;  
+        try
+        {
+            select firstonly loadTable
+                where loadTable.LoadId  ==  _shipmentTable.LoadId;
+
+            select firstonly palletTrackingTable
+                where palletTrackingTable.LoadId    ==  _shipmentTable.LoadId;
+
+            if (!palletTrackingTable)
+            {
+                palletTrackingTable.clear();
+                palletTrackingTable.HeaderDate              = loadTable.LoadShipConfirmUTCDateTime;
+                palletTrackingTable.LoadId                  = _shipmentTable.LoadId;
+                palletTrackingTable.InventSiteId            = _shipmentTable.InventSiteId;
+                palletTrackingTable.InventLocationId        = _shipmentTable.InventLocationId;
+                palletTrackingTable.insert();
+            }
+
+            select firstonly loadlines
+                where loadlines.ShipmentId  ==  _shipmentTable.ShipmentId;
+            
+            while select workTable
+                where workTable.ShipmentId == _shipmentTable.ShipmentId &&
+                workTable.LoadId           == loadTable.LoadId &&
+                workTable.OrderNum         == loadlines.OrderNum
+            {  
+                if (workTable)
+                {
+                    select firstonly captureData
+                        where captureData.WorkId  == workTable.WorkId &&
+                        captureData.LoadId        == loadlines.LoadId &&
+                        captureData.WorkAuditData != '0';
+
+                    if (captureData)
+                    {
+                        palletTrackingLine.clear();
+                        palletTrackingLine.ParentRecId = palletTrackingTable.RecId;
+                        palletTrackingLine.WorkTransType = _shipmentTable.WorkTransType;
+                        palletTrackingLine.OrderNum = loadlines.OrderNum;
+                        palletTrackingLine.LoadId = _shipmentTable.LoadId;
+                        palletTrackingLine.InventSiteId = _shipmentTable.InventSiteId;
+                        palletTrackingLine.InventLocationId = _shipmentTable.InventLocationId;
+                        palletTrackingLine.ShipmentId = loadlines.ShipmentId;
+                        palletTrackingLine.PalletCounts = str2Int(captureData.WorkAuditData);
+                        totPalletCount += palletTrackingLine.PalletCounts;
+
+                        if (_shipmentTable.WorkTransType == WHSWorkTransType::Sales)
+                        {
+                            SalesTable salesTable;
+
+                            select firstonly salesTable
+                                    where salesTable.SalesId == loadlines.OrderNum;
+
+                            select firstonly customerPallet
+                                    where customerPallet.CustAccount == salesTable.CustAccount;
+
+                            palletTrackingLine.AccountNum = salesTable.CustAccount;
+                            palletTrackingLine.Glid = customerPallet.Glid;
+                        }
+                        else if (_shipmentTable.WorkTransType == WHSWorkTransType::TransferIssue)
+                        {
+                            InventTransferTable transferTable = InventTransferTable::find(loadlines.OrderNum);
+
+                            select firstonly whsPallet
+                                    where whsPallet.InventLocationId == transferTable.InventLocationIdTo;
+
+                            palletTrackingLine.AccountNum = transferTable.InventLocationIdTo;
+                            palletTrackingLine.Glid = whsPallet.Glid;
+                        }
+
+                        if (palletTrackingLine.PalletCounts)
+                        {
+                            palletTrackingLine.insert();
+                        }
+                    }
+                }
+            }
+            
+
+        ttsbegin;
+        select forupdate palletTrackingTableUpd
+            where palletTrackingTableUpd.RecId == palletTrackingTable.RecId;
+
+        if (totPalletCount)
+        {
+            palletTrackingTableUpd.PalletQty += totPalletCount;
+
+            select forupdate shipmentTable
+                where shipmentTable.RecId == _shipmentTable.RecId;
+
+            shipmentTable.TLCReturnablePallets += totPalletCount;
+
+            if (_shipmentTable && palletTrackingTableUpd)
+            {
+                shipmentTable.doupdate();
+                palletTrackingTableUpd.update();
+            }
+        }
+        //else if (palletTrackingTableUpd)
+        //{
+        //    delete_from palletTrackingTable
+        //        where palletTrackingTable.RecId == palletTrackingTable.RecId;
+        //}
+        ttscommit;
+        }
+        catch (Exception::Error)
+        {
+            error("@TLC:TLCEXPError");
+        }
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

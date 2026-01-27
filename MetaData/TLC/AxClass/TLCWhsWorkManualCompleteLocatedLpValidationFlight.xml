@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>tlcWhsWorkManualCompleteLocatedLpValidationFlight</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// TLC Whs Work Manual Complete Located Lp Validation Flight
+/// </summary>
+internal final class TLCWhsWorkManualCompleteLocatedLpValidationFlight extends Flight
+{
+    static private TLCWhsWorkManualCompleteLocatedLpValidationFlight singleton = new TLCWhsWorkManualCompleteLocatedLpValidationFlight();
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>isEnabledByDefault</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// isEnabledByDefault
+    /// </summary>
+    /// <returns>True</returns>
+    protected boolean isEnabledByDefault()
+    {
+        return true;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>instance</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// TLC Whs Work Manual Complete Located Lp Validation Flight
+    /// </summary>
+    /// <returns>singleton</returns>
+    public static TLCWhsWorkManualCompleteLocatedLpValidationFlight instance()
+    {
+        return singleton;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

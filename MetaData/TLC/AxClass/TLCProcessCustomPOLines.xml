@@ -1,0 +1,555 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCProcessCustomPOLines</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Process custom PO lines
+/// </summary>
+class TLCProcessCustomPOLines
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>findOrCreatePurchTable</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// find Or CreatePurchTable
+    /// </summary>
+    /// <param name = "_importRecord">_importRecord</param>
+    /// <returns>PurchTable</returns>
+    private PurchTable findOrCreatePurchTable(TLCUploadBatchNumbersTable _importRecord)
+    {
+        PurchTable purchTable;
+
+        if (_importRecord.PurchId)
+        {
+            purchTable = PurchTable::find(_importRecord.PurchId);
+            if (!purchTable.RecId)
+            {
+                throw Error(strFmt("@TLC:TLCSpecifiedPurchId", _importRecord.PurchId));
+            }
+        }
+        else if (_importRecord.CustRef) // Assuming you use VendorRef field from your custom table
+        {
+            select firstOnly purchTable
+            where purchTable.VendorRef == _importRecord.CustRef;
+        }
+        else
+        {
+            throw Error("@TLC:TLCcannotIdentifyPO");
+        }
+        return purchTable;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>findInventTable</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// finds the inventTable
+    /// </summary>
+    /// <param name = "_purchId">gets the purchId</param>
+    /// <param name = "_importRecord">TLCUploadBatchNumbersTable</param>
+    /// <returns>InventTable</returns>
+    private InventTable findInventTable(PurchId _purchId, TLCUploadBatchNumbersTable _importRecord)
+    {
+        InventTable inventTable;
+        VendAccount vendorAccount;
+        TLCInventItemDetails inventItemDetails;
+
+        if (_importRecord.ItemId)
+        {
+            inventTable = InventTable::find(_importRecord.ItemId);
+        }
+        else if (_importRecord.External)
+        {
+            // Get the Vendor Account from the previously found PurchTable
+            vendorAccount = PurchTable::find(_purchId).InvoiceAccount;
+
+            select firstonly inventItemDetails
+                where inventItemDetails.VendAccountNum == vendorAccount
+                && inventItemDetails.VendExternalItemId like strFmt('*%1*', _importRecord.External);
+
+            inventTable = InventTable::find(inventItemDetails.ItemId);
+
+            if (!inventTable)
+            {
+                throw Error(strFmt("@TLC:TLCCouldNotFindVendor", inventTable.ItemId));
+            }
+        }
+        else
+        {
+            throw Error("@TLC:TLCCannotItemExtItem");
+        }
+
+        return inventTable;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>processInventBatch</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Creates InventBatch records
+    /// </summary>
+    /// <param name = "_inventTable">InventTable</param>
+    /// <param name = "_importRecord">TLCUploadBatchNumbersTable</param>
+    /// <returns>InventBatch</returns>
+    private InventBatch processInventBatch(InventTable _inventTable, TLCUploadBatchNumbersTable _importRecord)
+    {
+        InventBatch inventBatch;
+        Transdate manufactureDate;
+        Transdate expiryDate;
+        Transdate latestExpiryDate;
+        VendParameters  vendParameter = VendParameters::find();
+    
+        // --- Step 1: Convert Input Dates from DD/MM/YYYY format ---
+        manufactureDate = _importRecord.ManufactureDate;
+    
+        // Handle Expiry Date calculation
+        if (_importRecord.Expirydate) // If value provided in the file
+        {
+            expiryDate = _importRecord.Expirydate;
+        }
+        else // Calculate using item's shelf life
+        {
+            if (_inventTable.PdsShelfLife > 0)
+            {
+                expiryDate = manufactureDate + _inventTable.PdsShelfLife;
+            }
+            else
+            {
+                warning(strFmt("@TLC:TLCNoExpirationDate", _inventTable.ItemId));
+                expiryDate = manufactureDate + 9999; // Default to a very far future date or handle as needed
+            }
+        }
+
+        // --- Step 2: Create or Update the InventBatch record ---
+
+        ttsbegin;
+        inventBatch = InventBatch::find(_importRecord.BatchId, _inventTable.ItemId, true);
+
+        if (!inventBatch.RecId)
+        {
+            // Insert a new record
+            inventBatch.clear();
+            inventBatch.initValue();
+            inventBatch.itemId = _inventTable.ItemId;
+            inventBatch.inventBatchId = _importRecord.BatchId;
+            inventBatch.PdsBestBeforeDate = expiryDate;
+            inventBatch.prodDate = manufactureDate;
+            inventBatch.PdsUseVendBatchExp = NoYes::Yes;
+            inventBatch.PdsVendExpiryDate = expiryDate;
+            inventBatch.expDate = expiryDate;
+            inventBatch.insert();
+        }
+        else
+        {
+            // Update existing record (as requested in requirements)
+            
+            inventBatch.prodDate = manufactureDate;
+            inventBatch.PdsBestBeforeDate = expiryDate;            
+            inventBatch.PdsUseVendBatchExp = NoYes::Yes;
+            inventBatch.PdsVendExpiryDate = expiryDate;
+            inventBatch.expDate = expiryDate;
+            if(inventBatch.validateWrite())
+            {
+                inventBatch.update();
+            }
+        }
+        ttscommit;
+    
+        // --- Step 3: Enter Batch Attributes (ME NUMBER and Latest Expiry Date) ---
+
+        // Process 'ME NUMBER' attribute
+        //this.updateBatchAttribute(inventBatch,vendParameter.TLCPdsBatchMENumber, _importRecord.Menumber);
+
+        this.validateVendParameterAttribute(inventBatch, vendParameter.TLCPdsBatchMENumber, _importRecord.Menumber);
+
+        // Process 'Latest Expiry Date' attribute
+        // Calculation required: Latest Expiry Date = Latest Manufacturing Date + Shelf life
+        Transdate latestManufactureDate = _importRecord.latestMandate;
+    
+        // Use the same PdsInventTable record for shelf life calculation if the input date is blank
+        if (!_importRecord.latestExpdate)
+        {
+            latestExpiryDate = latestManufactureDate + _inventTable.PdsShelfLife;
+        }
+        else
+        {
+            latestExpiryDate = _importRecord.latestExpdate;
+        }
+    
+
+        this.validateVendParameterAttribute(inventBatch, vendParameter.TLCPdsBatchExpiryDate, PdsBatchAttrib::value2StorageType(PdsBatchAttribType::Date, latestExpiryDate));
+
+        return inventBatch;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>validateVendParameterAttribute</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// updates batch attribute
+    /// </summary>
+    /// <param name = "_batch">_batch</param>
+    /// <param name = "_vendParameterAttribId">_vendParameterAttribId</param>
+    /// <param name = "_value">_value</param>
+    public void validateVendParameterAttribute(
+    InventBatch        _batch,
+    PdsBatchAttribId   _vendParameterAttribId,
+    PdsBatchAttribValue _value)
+    {
+        PdsBatchAttribByItem        byItem;
+        PdsBatchAttribByAttribGroup byGroup;
+        PdsBatchAttrib              allAttrib;
+        PdsBatchAttributes          pdsBatchAttributes;
+
+        Set batchAttributeSet = new Set(Types::String);
+
+        void addBatchAttribute(PdsBatchAttribId _attributeId)
+        {
+            batchAttributeSet.add(_attributeId);
+        }
+
+        // Validate batch
+        if (!_batch.RecId)
+        {
+            throw error("@PRO1677");
+        }
+
+        // Check if item uses ALL attributes
+        select firstonly RecId
+        from byItem
+        where byItem.PdsBatchAttribCode   == TableGroupAll::All
+           && byItem.PdsBatchAttribItemId == _batch.ItemId;
+
+        if (byItem.RecId)
+        {
+            while select PdsBatchAttribId from allAttrib
+            {
+                addBatchAttribute(allAttrib.PdsBatchAttribId);
+            }
+        }
+        else
+        {
+            // Table-specific attributes
+            while select PdsBatchAttribRelation
+            from byItem
+            where byItem.PdsBatchAttribCode   == TableGroupAll::Table
+               && byItem.PdsBatchAttribItemId == _batch.ItemId
+            {
+                addBatchAttribute(byItem.PdsBatchAttribRelation);
+            }
+
+            // Group-based attributes
+            while select PdsBatchAttribRelation
+            from byItem
+            where byItem.PdsBatchAttribCode   == TableGroupAll::GroupId
+               && byItem.PdsBatchAttribItemId == _batch.ItemId
+            {
+                while select PdsBatchAttribAttribId
+                from byGroup
+                where byGroup.PdsBatchAttribGroupId ==
+                      byItem.PdsBatchAttribRelation
+                {
+                    addBatchAttribute(byGroup.PdsBatchAttribAttribId);
+                }
+            }
+        }
+
+        // Validate vendor parameter attribute existence
+        if (!batchAttributeSet.in(_vendParameterAttribId))
+        {
+            throw error(strFmt(
+            "@TLC:TLCMENumberError",
+            _batch.ItemId));
+        }
+
+        // ===== Create or Update =====
+        select firstonly forupdate pdsBatchAttributes
+        where pdsBatchAttributes.ItemId           == _batch.ItemId
+           && pdsBatchAttributes.InventBatchId    == _batch.InventBatchId
+           && pdsBatchAttributes.PdsBatchAttribId == _vendParameterAttribId;
+
+        if (pdsBatchAttributes.RecId)
+        {
+            // Update existing
+            pdsBatchAttributes.PdsBatchAttribValue = _value;
+            pdsBatchAttributes.update();
+        }
+        else
+        {
+            // Create new
+            pdsBatchAttributes.clear();
+            pdsBatchAttributes.initValue();
+            pdsBatchAttributes.ItemId            = _batch.ItemId;
+            pdsBatchAttributes.InventBatchId     = _batch.InventBatchId;
+            pdsBatchAttributes.PdsBatchAttribId  = _vendParameterAttribId;
+            pdsBatchAttributes.PdsBatchAttribValue = _value;
+            pdsBatchAttributes.insert();
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>deleteExistingPOLines</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// delets the PO lines
+    /// </summary>
+    /// <param name = "_purchId">Purchase order</param>
+    private void deleteExistingPOLines(PurchId _purchId)
+    {
+        PurchLine purchLine;
+
+        ttsBegin;
+
+        while select forUpdate purchLine
+        where purchLine.PurchId == _purchId
+        {
+            if (!purchLine.validateDelete())
+            {
+                TLCUploadBatchNumbersService::deleteReservationsForPO(PurchTable::find(_purchId));              
+            }
+            purchLine.delete(); // business-safe delete
+        }
+
+        ttsCommit;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>createPurchLine</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Creates a new purchase order line based on import data
+    /// </summary>
+    /// <param name="_purchTable">Purchase order header</param>
+    /// <param name="_inventTable">Item</param>
+    /// <param name="_inventBatch">Batch</param>
+    /// <param name="_importRecord">Import staging record</param>
+    public void createPurchLine(
+    PurchTable                   _purchTable,
+    InventTable                  _inventTable,
+    InventBatch                  _inventBatch,
+    TLCUploadBatchNumbersTable   _importRecord)
+    {
+        PurchLine purchLine;
+        InventDim inventDim;
+        InventDimId inventDimId;
+
+        inventDim.clear();
+        inventDim.InventSiteId     = _purchTable.InventSiteId;
+        inventDim.InventLocationId = _purchTable.InventLocationId;
+        inventDim.InventBatchId    = _inventBatch.InventBatchId;
+
+        inventDimId = InventDim::findOrCreate(inventDim).InventDimId;
+
+        purchLine.clear();
+        purchLine.initValue();
+        purchLine.PurchId      = _purchTable.PurchId;
+        purchLine.ItemId       = _inventTable.ItemId;
+        purchLine.InventDimId  = inventDimId;
+
+        if (_inventTable.pdsCWItem())
+        {      
+            purchLine.PdsCWQty   = _importRecord.Quantity;
+        }
+        else
+        {
+            purchLine.PurchQty = _importRecord.Quantity;
+        }
+        
+        purchLine.createLine(
+        NoYes::Yes,   // validate
+        NoYes::Yes,   // init from PurchTable
+        NoYes::Yes,   // calculate amount
+        NoYes::Yes,   // search price
+        NoYes::Yes,   // search markup
+        NoYes::No     // do not drop InventTrans
+        );
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>updateBatchAttribute</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// update batch attribute
+    /// </summary>
+    /// <param name = "_batch">_batch</param>
+    /// <param name = "_batchAttribId">_batchAttribId</param>
+    /// <param name = "_value">_value</param>
+    /// <param name = "_dateValue">_dateValue</param>
+    [SuppressBPWarning('BPParameterNotUsed', 'Parameter required by the event interface.')]
+    private void updateBatchAttribute(InventBatch _batch,PdsBatchAttribId _batchAttribId, anytype _value, date _dateValue = datenull())
+    {
+        PdsBatchAttributes pdsBatchAttributes;
+
+        
+        select firstonly forupdate pdsBatchAttributes
+            where pdsBatchAttributes.InventBatchId  == _batch.inventBatchId &&
+            pdsBatchAttributes.ItemId               == _batch.itemId &&
+            pdsBatchAttributes.PdsBatchAttribId     == _batchAttribId;
+
+        if (!pdsBatchAttributes)
+        {
+            throw Error(strFmt("@TLC:TLCMENumberError", _batch.ItemId));
+        }
+        ttsbegin;
+        if (pdsBatchAttributes)
+        {
+            pdsBatchAttributes.PdsBatchAttribValue = _value;
+            pdsBatchAttributes.update();
+           
+        }
+       
+        ttscommit;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>main</Name>
+				<Source><![CDATA[
+    public static void main(Args _args)
+    {
+        TLCProcessCustomPOLines processor = new TLCProcessCustomPOLines();
+        TLCUploadBatchNumbersTable importRecord, importRecordPO;
+        PurchTable purchTable;
+        InventTable inventTable;
+        InventBatch inventBatch;
+        SysInfoLogEnumerator infoLogEnum;
+        SysInfologMessageStruct infoMessageStruct;
+        Str1260 integrationMessage, allMessage;
+        Map poMap = new Map(Types::String, Types::Class); // PurchId → List(RecId)
+        MapEnumerator poEnum;
+
+        while select importRecordPO
+        {
+            purchTable = processor.findOrCreatePurchTable(importRecordPO);
+
+            List recList;
+            
+            recList = new List(Types::Int64);
+
+            if (!poMap.exists(purchTable.PurchId))
+            {
+                recList.addEnd(importRecordPO.RecId);
+                poMap.insert(purchTable.PurchId, recList);
+            }
+            else
+            {
+                recList = poMap.lookup(purchTable.PurchId);
+                recList.addEnd(importRecordPO.RecId);
+            }
+
+        }
+
+        poEnum = poMap.getEnumerator();
+
+        while (poEnum.moveNext())
+        {
+            PurchId purchId = poEnum.currentKey();
+            List    recList = poEnum.currentValue();
+            ListEnumerator recEnum = recList.getEnumerator();
+
+            try
+            {
+                ttsbegin;
+
+                purchTable = PurchTable::find(purchId, true);
+                processor.deleteExistingPOLines(purchId);
+
+                // 4️⃣ Process each staging record (using RecId + PurchId)
+                while (recEnum.moveNext())
+                {
+                    RecId recId = recEnum.current();
+
+                    select forUpdate importRecord
+                    where importRecord.RecId  == recId;
+                       //&& importRecord.PurchId == purchId;
+
+                    if (importRecord)
+                    {
+
+                        inventTable = processor.findInventTable(purchId, importRecord);
+                        inventBatch = processor.processInventBatch(inventTable, importRecord);
+
+                        if (inventTable)
+                        {                             
+                            processor.createPurchLine(
+                            purchTable,
+                            inventTable,
+                            inventBatch,
+                            importRecord);
+
+                            // Remove staging record only after success
+                            importRecord.delete();
+                        }
+                    }
+                }
+
+                ttscommit;
+            }
+            catch (Exception::Error)
+            {
+                integrationMessage = '';
+                allMessage = '';
+                infoLogEnum = SysInfoLogEnumerator::newData(infolog.infologData());
+                while(infoLogEnum.moveNext())
+                {
+                    infoMessageStruct = SysInfologMessageStruct::construct(infoLogEnum.currentMessage());
+
+                    integrationMessage = infoMessageStruct.message() + '\n';
+                    allMessage += integrationMessage;
+
+                }
+                TLCProcessCustomPOLines::updateImportError(
+                importRecord.RecId,
+                    allMessage);
+            }
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>updateImportError</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// update error text
+    /// </summary>
+    /// <param name = "_recId">_recId</param>
+    /// <param name = "_errorText">_errorText</param>
+    private static void updateImportError(RecId _recId, TLCUBNError _errorText)
+    {
+        TLCUploadBatchNumbersTable importRecord;
+
+        ttsbegin;
+        select firstonly forUpdate importRecord
+        where importRecord.RecId == _recId;
+
+        if (importRecord)
+        {
+            importRecord.UBNError = _errorText;
+            importRecord.update();
+        }
+        ttscommit;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

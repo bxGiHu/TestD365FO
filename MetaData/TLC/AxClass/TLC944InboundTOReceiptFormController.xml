@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLC944InboundTOReceiptFormController</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// This controller class is used for 944 inbound TO Receipt
+/// </summary>
+internal final class TLC944InboundTOReceiptFormController extends SysOperationServiceController
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>main</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Main Method
+    /// </summary>
+    /// <param name = "args"></param>
+    public static void main(Args args)
+    {
+        TLC944InboundTOReceiptFormController controller;
+
+        controller = new TLC944InboundTOReceiptFormController();
+        controller.parmShowDialog(true);
+        controller.parmLoadFromSysLastValue(false);
+        controller.initcontract(args);
+        controller.startOperation();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>initContract</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// This method is used for the query range.
+    /// </summary>
+    /// <param name = "_args">Args</param>
+    protected void initContract(Args _args)
+    {
+        TLC944InboundTOReceiptContract contract;
+        Query q;
+        QueryBuildRange qbrTransferId;
+        MultiSelectionHelper multiSelectionHelper;
+
+        // Get the contract object
+        contract = this.getDataContractObject('_dataContract');
+
+        // Get the query from the contract
+        q = contract.getQuery();
+
+        // Initialize MultiSelectionHelper from the caller (form)
+        multiSelectionHelper = MultiSelectionHelper::createFromCaller(_args.caller());
+
+        // Apply selected records as ranges
+        multiSelectionHelper.createQueryRanges(
+        q.dataSourceTable(tableNum(TLC944InboundTOReceiptHeader)),
+        fieldStr(TLC944InboundTOReceiptHeader,TransferId)
+    );
+
+        // Ensure ranges exist (optional if you need to manipulate them later)
+        qbrTransferId = SysQuery::findOrCreateRange(
+        q.dataSourceTable(tableNum(TLC944InboundTOReceiptHeader)),
+        fieldNum(TLC944InboundTOReceiptHeader, TransferId)
+    );
+
+        // Set the query back to the contract
+        contract.setQuery(q);
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>new</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Processing the job.
+    /// </summary>
+    public void new()
+    {
+        super(classStr(TLC944InboundTOReceiptService),
+            methodStr(TLC944InboundTOReceiptService, processOperation),
+            SysOperationExecutionMode::Synchronous);
+        this.parmDialogCaption("@TLC:TLC944InbouTOCap");
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

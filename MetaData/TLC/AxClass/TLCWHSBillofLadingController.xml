@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCWHSBillofLadingController</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// The <c>TLCWmsBillOfLadingController</c> class is the helper class for the associated SRS Report.
+/// </summary>
+class TLCWHSBillofLadingController  extends WHSBillofLadingController
+{
+    
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>construct</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// construct method
+    /// </summary>
+    /// <returns>TLCWmsBillOfLadingController</returns>
+    public static TLCWHSBillofLadingController construct()
+    {
+        return new TLCWHSBillofLadingController();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>main</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// main method
+    /// </summary>
+    /// <param name = "_args">_args</param>
+    public static void main(Args _args)
+    {
+        TLCWHSBillofLadingController controller = new TLCWHSBillofLadingController();
+        controller.parmArgs(_args);
+        controller.parmReportName(ssrsReportStr(TLCWHSBillOfLading, Report));
+        controller.parmShowDialog(false);
+        controller.startOperation();
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

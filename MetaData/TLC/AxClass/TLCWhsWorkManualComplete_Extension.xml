@@ -1,0 +1,981 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCWhsWorkManualComplete_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Extension class for the  WhsWorkManualComplete class
+/// </summary>
+[ExtensionOf(Classstr(WhsWorkManualComplete))]
+final class TLCWhsWorkManualComplete_Extension
+{
+    private static readonly boolean tlcisEarlyToteReuseNoTargetLPChangeFlightEnabled = TLCWhsWorkManualCompleteEarlyToteReuseNoTargetLPChangeFlight::instance().isEnabled();
+    
+ 
+
+    
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>tlcProcessWork</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Manually completes the specified work transactions.
+    /// </summary>
+    /// <param name="_inputParameters">
+    /// A container with the warehouse user to complete the work, buffer with packed work header and work lines.
+    /// </param>
+    /// <exception cref="Exception::Error">
+    /// Thrown if no warehouse user is specified.
+    /// </exception>
+    public static void tlcProcessWork(container _inputParameters)
+    {
+        WHSUserId   userId;
+        container   packedCompleteWorkTable;
+        container   packedCompleteWorkLine;
+        WHSTargetLicensePlateId taretLicensePlateId ;
+     
+        [userId, packedCompleteWorkTable, packedCompleteWorkLine,taretLicensePlateId] = _inputParameters;
+      
+        if (!userId)
+        {
+            throw error("@WAX2648");
+        }
+        using (var workExecuteManuallyContext = TLCWHSWorkExecuteManuallyContext::newManualWorkExecutionContext())
+        {
+            using (var processWorkHeadersPerf = TLCWHSInstrumentationManualWorkCompletionPerformanceTask::newProcessWorkHeaders())
+            {
+                WHSTmpCompleteWorkTable tmpCompleteWorkTable;
+                WHSTmpCompleteWorkLine  tmpCompleteWorkLine;
+
+                SysTableInMemorySerializer::unpackTable(packedCompleteWorkTable, tmpCompleteWorkTable);
+                SysTableInMemorySerializer::unpackTable(packedCompleteWorkLine, tmpCompleteWorkLine);
+
+                while select tmpCompleteWorkTable
+                {
+                    WHSWorkTable workHeader = WHSWorkTable::find(tmpCompleteWorkTable.WorkId);
+
+                    using (var processWorkHeaderPerf = TLCWHSInstrumentationManualWorkCompletionPerformanceTask::newProcessWorkHeader(workHeader.RecId, workHeader.tlcnumberOfOpenWorkLines()))
+                    {
+                        WhsWorkManualComplete::tlcexecuteWorkLines(userId, tmpCompleteWorkTable, tmpCompleteWorkLine,taretLicensePlateId);
+                    }
+                }
+            }
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcExecuteWorkLines</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Executes the work completion for all work lines.
+    /// </summary>
+    /// <param name = "_userId">WHSUserId</param>
+    /// <param name = "_whsTmpCompleteWorkTable">WHSTmpCompleteWorkTable</param>
+    /// <param name = "_whsTmpCompleteWorkLine">WHSTmpCompleteWorkLine</param>
+    /// <param name = "_whsTargetLicensePlateId">WHSTargetLicensePlateId</param>
+    protected static void tlcExecuteWorkLines(
+        WHSUserId               _userId,
+        WHSTmpCompleteWorkTable _whsTmpCompleteWorkTable,
+        WHSTmpCompleteWorkLine  _whsTmpCompleteWorkLine,
+        WHSTargetLicensePlateId _whsTargetLicensePlateId)
+    {
+        const int CommitSize = 100;
+        
+        int64               numberOfProcessedWorkLines;
+        int64               numberOfProcessedCWWorkLines;
+        WHSLicensePlateId   licensePlateId;
+        WhsWorkExecute      workExecute = WhsWorkExecute::construct();
+        WHSWorkTable        workTable;
+        InventDim           inventDim;
+        WHSLicensePlateId   licensePlateIdToPickFrom;
+        boolean             handleByLP;
+        counter             numOfPickWorkLinesProcessedInSeq;
+        
+        TLCWHSWorkLineManualCompletionIterationTracker iterationTracker = TLCWHSWorkLineManualCompletionIterationTracker::construct();
+
+        boolean transactionOpened;
+        boolean explicitTransactionHandling = appl.ttsLevel() == 0;
+
+        if (!explicitTransactionHandling)
+        {
+            workTable = WHSWorkTable::find(_whsTmpCompleteWorkTable.WorkId, true);
+
+            if (workTable
+                && workTable.WorkTransType == WHSWorkTransType::Packing)
+            {
+                error(strFmt("@WAX:WorkCannotBeExecuted", workTable.WorkId, WHSWorkTransType::Packing));
+
+                return;
+            }
+        }
+
+        WHSWorkLine workLine = workExecute.getFirstOpenLine(_whsTmpCompleteWorkTable.WorkId, _userId);
+
+        // Loop through all of the Work Lines and auto-execute them.
+        while (workLine.RecId != 0)
+        {
+            numberOfProcessedWorkLines++;
+            boolean cwItem = PdsGlobal::pdsIsCWItem(workLine.ItemId);
+            if (cwItem)
+            {
+                numberOfProcessedCWWorkLines++;
+            }
+
+            // Start a new transaction if we entered the executeWorkLines method without a transaction and we have committed the previously processed lines.
+            if (explicitTransactionHandling
+                && appl.ttsLevel() == 0)
+            {
+                ttsbegin;
+
+                transactionOpened = true;
+
+                workTable = WHSWorkTable::find(_whsTmpCompleteWorkTable.WorkId, true);
+
+                WhsWorkManualComplete::tlcValidateWorkHeaderForManualCompletionStart(workTable, _userId);
+            }
+
+            using (var processWorkLinePerf = TLCWHSInstrumentationManualWorkCompletionPerformanceTask::newProcessWorkLine(workTable.RecId, workLine.RecId, cwItem))
+            {
+                if (explicitTransactionHandling)
+                {
+                    // Reread the work line inside the transaction to get the latest version in case it was changed before starting the transaction.
+                    workLine.reread();
+                    WhsWorkManualComplete::tlcValidateWorkLineForManualCompletion(workLine, _userId);
+                }
+
+                iterationTracker.trackIteration(workLine);
+                if (iterationTracker.isMaximumNumberOfIterationsReached(workLine))
+                {
+                    throw error(strFmt("@WAX:ManualWorkCompletion_MaximumWorkLineCompletionAttemptsReached_ErrorMessage", workLine.WorkId, workLine.LineNum));
+                }
+
+                inventDim.clear();
+
+                select firstonly _whsTmpCompleteWorkLine
+                    where _whsTmpCompleteWorkLine.WorkId   == workLine.WorkId    &&
+                          _whsTmpCompleteWorkLine.LineNum  == workLine.LineNum;
+
+                //reset performance related settings when the work type changes or we will do a break due to stop
+                if (workLine.WorkType != WHSWorkType::Pick
+                || workLine.WorkStop)
+                {
+                    numOfPickWorkLinesProcessedInSeq = 0;
+                    workExecute.parmSkipWorkTableStatusUpdate(false);
+                    workExecute.insertWorkTransFromList();
+                    workExecute.parmUseInsertListForWorkTrans(false);
+                }
+
+                switch (workLine.WorkType)
+                {
+                    case WHSWorkType::Pick:
+                        numOfPickWorkLinesProcessedInSeq++;
+
+                        boolean isPutBefore = _whsTmpCompleteWorkLine.isPutBefore();
+                        InventTable item = InventTable::find(workLine.ItemId);
+
+                        if (item.whsBatchActive()
+                            && !_whsTmpCompleteWorkLine.InventBatchId
+                            && !isPutBefore)
+                        {
+                            InventDim inventDimCriteria = workLine.inventDim();
+                            inventDimCriteria.wMSLocationId = workLine.wmsLocationId;
+                            inventDimCriteria.InventLocationId = workTable.InventLocationId;
+                            inventDimCriteria.InventSiteId = workTable.InventSiteId;
+
+                            WHSWorkTemplateTable workTemplate = WHSWorkTemplateTable::find(
+                                                                    WHSWorkTemplateLine::findByRecId(workLine.WorkTemplateLineRecId).WorkTemplateCode,
+                                                                    workTable.WorkTransType);
+
+                            InventIBatchComparer batchComparer = InventBatchComparerFactory::createFromAllocationStrategy(workTemplate.BatchAllocationStrategy);
+                            _whsTmpCompleteWorkLine.InventBatchId = WhsInvent::findBatchWithAvailablePhysicalQuantity(workLine.itemId, inventDimCriteria, batchComparer);
+
+                            WhsWorkManualComplete::tlcValidateWorkLineBatchSpecifedIfItemAllowsNegativeInventory(
+                                item,
+                                workLine,
+                                _whsTmpCompleteWorkLine,
+                                workTable.InventLocationId);
+                        }
+                        else if (_whsTmpCompleteWorkLine.InventBatchId && isPutBefore)
+                        {
+                            _whsTmpCompleteWorkLine.InventBatchId = '';
+                        }
+
+                        if (item.isItemSerialNumberActivated()
+                            && !isPutBefore)
+                        {
+                            WhsWorkManualComplete::tlcValidateWorkLineItemIsSerialActivatedAndAllowsNegativeInventory(
+                                item,
+                                workLine,
+                                _whsTmpCompleteWorkLine,
+                                workTable.InventSiteId,
+                                workTable.InventLocationId);
+                        }
+
+                        if (WMSLocation::find(workLine.wmsLocationId, workTable.InventLocationId).whsLocationIsLPControlled())
+                        {
+                            if (_whsTmpCompleteWorkLine.LocatedLPId)
+                            {
+                                licensePlateIdToPickFrom = _whsTmpCompleteWorkLine.LocatedLPId;
+                                licensePlateId = '';
+                                handleByLP = true;
+                                //if possible use a recordInsertList for the workTrans since we often have multiple pick lines for the same LP when we are using locatedLP
+                                workExecute.parmUseInsertListForWorkTrans(!workLine.WorkStop);
+                            }
+                            else
+                            {
+                                // Set the license plate we are picking from on the dim criteria.
+                                inventDim.LicensePlateId = _whsTmpCompleteWorkLine.TargetLicensePlateId;
+
+                                // Typically the target LP of the should be what is set on the work header or the one we are initially picking from if the work header has not been set.
+                                licensePlateId = workTable.TargetLicensePlateId ? workTable.TargetLicensePlateId : _whsTmpCompleteWorkLine.TargetLicensePlateId;
+
+                                // If we are splitting off qty from the lp we are picking from we need to generate a new target LP.
+                                if (workLine.AskForNewLicensePlate)
+                                {
+                                  //  licensePlateId = WHSLicensePlate::generateLicensePlateId(workLine.ItemId, workLine.UnitId);
+                                    licensePlateId = _whsTargetLicensePlateId;
+                                }
+
+                                licensePlateIdToPickFrom = (_whsTmpCompleteWorkLine.TargetLicensePlateId) ? _whsTmpCompleteWorkLine.TargetLicensePlateId : workTable.TargetLicensePlateId;
+                            }
+
+                            //for performance reasons we only try to update the worktable for the first pick line when we are dealing with full license plate picks
+                            if (numOfPickWorkLinesProcessedInSeq > 1 && handleByLP && !workLine.WorkStop)
+                            {
+                                workExecute.parmSkipWorkTableStatusUpdate(true);
+                            }
+
+                            workLine = workExecute.pickWorkFromLicensePlate(licensePlateIdToPickFrom,
+                                                                            workLine,
+                                                                            _userId,
+                                                                            inventDim,
+                                                                            licensePlateId,
+                                                                            0,
+                                                                            false,
+                                                                            NoYes::No,
+                                                                            false,
+                                                                            handleByLP);
+                        }
+                        else // Non License plate controlled Locations
+                        {
+                            // If work already has a target LP use that.
+                            if (workTable.TargetLicensePlateId)
+                            {
+                                licensePlateId = workTable.TargetLicensePlateId;
+                            }
+                            else if (_whsTmpCompleteWorkLine.TargetLicensePlateId)
+                            {
+                                // If user chose a target LP use that
+                                licensePlateId = _whsTmpCompleteWorkLine.TargetLicensePlateId;
+                            }
+                            else
+                            {
+                                // If no LP has been provided then generate the target license plate.
+                                licensePlateId = WHSLicensePlate::generateLicensePlateId(workLine.ItemId, workLine.UnitId);
+                            }
+
+                            // Build an inventDim for dimensions below license plate.
+                            // Currently manual execute only supports batch dimensions below license plate.
+                            inventDim.InventBatchId = _whsTmpCompleteWorkLine.InventBatchId;
+                            WhsWorkManualComplete::tlcInitializeGTDId(inventDim, _whsTmpCompleteWorkLine.InventGtdId_RU);
+
+                            workLine = workExecute.pickNonLicensePlateCheckDigitQuantities(workLine.WorkId,
+                                                                                 workLine.LineNum,
+                                                                                 workLine.ItemId,
+                                                                                 workLine.QtyRemain,
+                                                                                 0,
+                                                                                 workLine.UnitId,
+                                                                                 _userId,
+                                                                                 inventDim,
+                                                                                 licensePlateId,
+                                                                                 false);
+                        }
+
+                        if (workLine.WorkStatus != WHSWorkStatus::Closed)
+                        {
+                            WhsWorkManualComplete::tlcValidateWorkLineIfItemNotAllowsNegativeInventory(
+                                item,
+                                workLine,
+                                _whsTmpCompleteWorkLine,
+                                workTable.InventSiteId,
+                                workTable.InventLocationId);
+                        }
+
+                        if (workTable.TargetLicensePlateId != licensePlateId)
+                        {
+                            workTable = WHSWorkTable::find(workTable.WorkId, true);
+                            workTable.TargetLicensePlateId = licensePlateId;
+                            workTable.update();
+                        }
+
+                        if (!tlcisEarlyToteReuseNoTargetLPChangeFlightEnabled
+                            && !TLCWarehouseInventoryTransactionStackToteReuseCapabilityFlight::instance().isEnabled()
+                            && TLCWHSUseTmpToteIdForTargetLpForManualWorkProcessingV2Flight::instance().isEnabled()
+                            && WHSToteReuseTable::isToteReuseEnabled(workLine))
+                        {
+                            WHSToteReuseTable toteReuseTable = WHSToteReuseTable::addNewRecord(workLine.WorkId, workTable.TargetLicensePlateId);
+                            WHSLicensePlateId temporaryLicensePlateId = toteReuseTable.TmpToteId;
+                            if (temporaryLicensePlateId)
+                            {
+                                workTable = WHSWorkTable::find(workTable.WorkId, true);
+                                workTable.TargetLicensePlateId = temporaryLicensePlateId;
+                                workTable.update();
+                            }
+                        }
+
+                        break;
+
+                    case WHSWorkType::Put:
+                        
+                        // Close work's container
+                        if (!WHSWorkLine::isPutBefore(workLine.WorkId, workLine.LineNum))
+                        {
+                            WHSContainerTable::determineContainerClose(workLine.WorkId);
+                        }
+
+                        if (tlcisEarlyToteReuseNoTargetLPChangeFlightEnabled)
+                        {
+                            WHSLicensePlateId sourceLicensePlateId = workTable.TargetLicensePlateId;
+                            WHSLicensePlateId targetLicensePlateId = WhsWorkManualComplete::tlcProcessEarlyToteReuse(workTable, workLine);
+
+                            workLine = workExecute.putAwayToLocation(workLine.WorkId,
+                                workLine.LineNum,
+                                workLine.wmsLocationId,
+                                WhsWorkManualComplete::tlcRetrieveWorkPutFlow(workTable, workLine),
+                                _userId,
+                                sourceLicensePlateId,
+                                targetLicensePlateId,
+                                handleByLP);
+                        }
+                        else
+                        {
+                            WHSLicensePlateId sourceLicensePlateId = WhsWorkManualComplete::tlcprocessEarlyToteReuse(workTable, workLine);
+                            WHSLicensePlateId targetLicensePlateId = workTable.TargetLicensePlateId;
+                        
+                            workLine = workExecute.putAwayToLocation(workLine.WorkId,
+                                workLine.LineNum,
+                                workLine.wmsLocationId,
+                                WhsWorkManualComplete::tlcretrieveWorkPutFlow(workTable, workLine),
+                                _userId,
+                                sourceLicensePlateId,
+                                targetLicensePlateId,
+                                handleByLP);
+                        }
+                        break;
+                       
+                    default:
+                        WhsWorkTypeHandler handler = WhsWorkTypeHandler::singletonFromType(workLine.WorkType);
+                        
+                        if (handler)
+                        {
+                            workLine = handler.executeWorkLine(workExecute, workLine, _userId);
+                        }
+                        break;
+                }
+
+                if (workLine.WorkId && WHSWorkTemplateLine::findByRecId(workLine.WorkTemplateLineRecId).Freeze)
+                {
+                    WHSWorkBlocking::newFromWorkIdSkipInProgressWorkLineWithNoPreviousPutCheck(workLine.WorkId)
+                        .tryBlockWorkWithReasonType(WHSWorkBlockingReasonType::Undefined);
+                    break;
+                }
+
+                if (workLine.WorkStop)
+                {
+                    break;
+                }
+
+                // Reread the work header in case it has been changed by work line processing.
+                workTable.reread();
+
+                if (explicitTransactionHandling
+                    && numberOfProcessedWorkLines mod CommitSize == 0)
+                {
+                    WhsWorkManualComplete::tlcunlockManuallyCompletedWorkHeader(workTable.WorkId, _userId);
+
+                    ttscommit;
+
+                    transactionOpened = false;
+
+                    TLCWHSInstrumentationManualWorkCompletionPerformanceTask::logWorkLineSplitCommit(workTable.RecId, numberOfProcessedWorkLines, numberOfProcessedCWWorkLines);
+                }
+            }
+        }
+
+        if (transactionOpened)
+        {
+            WhsWorkManualComplete::tlcunlockManuallyCompletedWorkHeader(workTable.WorkId, _userId);
+            
+            ttscommit;
+
+            TLCWHSInstrumentationManualWorkCompletionPerformanceTask::logWorkLineFinalCommit(workTable.RecId, numberOfProcessedWorkLines, numberOfProcessedCWWorkLines);
+        }
+
+        if (!explicitTransactionHandling)
+        {
+            WhsWorkManualComplete::tlcunlockManuallyCompletedWorkHeader(workTable.WorkId, _userId);
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcValidateWorkLineBatchSpecifedIfItemAllowsNegativeInventory</Name>
+				<Source><![CDATA[
+    private static void tlcValidateWorkLineBatchSpecifedIfItemAllowsNegativeInventory(
+        InventTable             _item,
+        WHSWorkLine             _workLine,
+        WHSTmpCompleteWorkLine  _whsTmpCompleteWorkLine,
+        InventLocationId        _pickWarehouse)
+    {
+        if (_item.ItemId
+            && _workLine.WMSLocationId
+            && !_whsTmpCompleteWorkLine.inventBatchId
+            && _workLine.WorkType == WHSWorkType::Pick)
+        {
+            WHSLocationProfile locationProfile = WMSLocation::find(_workLine.WMSLocationId, _pickWarehouse).whsLocationProfile();
+
+            if (!locationProfile.LPControlled
+                && locationProfile.AllowNegative
+                && _item.whsAllowPhysNeg())
+            {
+                throw error(strFmt("@WAX:ManualWorkCompleteWorkLineBatchIdError", _workLine.WorkId, _workLine.LineNum));
+            }
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcValidateWorkHeaderForManualCompletionStart</Name>
+				<Source><![CDATA[
+    private static void tlcValidateWorkHeaderForManualCompletionStart(WHSWorkTable _workTable, WHSUserId _userId)
+    {
+        if (WhsWorkManualComplete::tlcIsWorkHeaderLockedByDifferentUser(_workTable, _userId)
+            || !_workTable.canBeCompleted())
+        {
+            throw error(strFmt("@WAX:ManualWorkCompleteWorkHeaderValidationError", _workTable.workId));
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcIsWorkHeaderLockedByDifferentUser</Name>
+				<Source><![CDATA[
+    private static boolean tlcIsWorkHeaderLockedByDifferentUser(WHSWorkTable _workTable, WHSUserId _userId)
+    {
+        return _workTable.LockedUser
+            && _workTable.LockedUser != _userId;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcexecuteWork</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Executes the work completion for all work lines.
+    /// </summary>
+    /// <param name = "_userId">WHSUserId</param>
+    /// <param name = "_tmpCompleteWorkTable">WHSTmpCompleteWorkTable</param>
+    /// <param name = "_tmpCompleteWorkLine">WHSTmpCompleteWorkLine</param>
+    /// <param name = "_targetLicensePlateId">WHSTargetLicensePlateId</param>
+    public void tlcexecuteWork(
+        WHSUserId               _userId,
+        WHSTmpCompleteWorkTable _tmpCompleteWorkTable,
+        WHSTmpCompleteWorkLine  _tmpCompleteWorkLine,
+        WHSTargetLicensePlateId _targetLicensePlateId)
+    {
+        container inputParameters = [_userId, SysTableInMemorySerializer::packTable(_tmpCompleteWorkTable), SysTableInMemorySerializer::packTable(_tmpCompleteWorkLine),_targetLicensePlateId];
+       
+        // Since this is a potential long running operation we need to sandbox it to avoid timeouts
+        SysOperationSandbox::callStaticMethod(
+            classIdGet(this),
+            staticMethodStr(WhsWorkManualComplete, tlcprocessWork),
+            inputParameters,
+            "@WAX411");
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcValidateWork</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Validates whether the specified work transactions can be manually completed.
+    /// </summary>
+    /// <param name="_userId">
+    /// Warehouse user to complete the work as.
+    /// </param>
+    /// <param name="_tmpCompleteWorkTable">
+    /// Buffer with work headers to be completed.
+    /// </param>
+    /// <param name="_tmpCompleteWorkLine">
+    /// Buffer with work lines to be completed.
+    /// </param>
+    /// <returns>
+    /// True if validation succeeds; otherwise, false.
+    /// </returns>
+    /// <exception cref="Exception::Error">
+    /// Thrown if no warehouse user is specified.
+    /// </exception>
+    public boolean tlcValidateWork(
+        WHSUserId               _userId,
+        WHSTmpCompleteWorkTable _tmpCompleteWorkTable,
+        WHSTmpCompleteWorkLine  _tmpCompleteWorkLine)
+    {
+        if (!_userId)
+        {
+            throw error("@WAX2648");
+        }
+
+        List errors = WHSWorkManualComplete::tlcPerformValidation(_userId, _tmpCompleteWorkTable, _tmpCompleteWorkLine);
+        boolean valid = !errors.elements();
+
+        if (valid)
+        {
+            info("@WAX2650");
+        }
+        else
+        {
+            ListEnumerator le = errors.getEnumerator();
+            while (le.moveNext())
+            {
+                error(le.current());
+            }
+        }
+
+        return valid;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcCanCompleteWorkWithMultipleLocatedLPs</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Check that the work can be completed in case if exists multiple located LPs.
+    /// </summary>
+    /// <param name="_whsTmpCompleteWorkTable">
+    /// <c>WHSTmpCompleteWorkTable</c> table record.
+    /// </param>
+    /// <returns>True if the work can be completed; otherwise, false.</returns>
+    private static boolean tlcCanCompleteWorkWithMultipleLocatedLPs(WHSTmpCompleteWorkTable _whsTmpCompleteWorkTable)
+    {
+        return _whsTmpCompleteWorkTable.TargetLicensePlateId ||
+            _whsTmpCompleteWorkTable.WorkTransType != WHSWorkTransType::TransferIssue ||
+            !WHSWorkTable::hasPickLinesWithDifferentLocatedLP(_whsTmpCompleteWorkTable.WorkId) ||
+            !WHSWorkTable::hasTransferOrderInventLocationToWHSEnabled(_whsTmpCompleteWorkTable.WorkId);
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcPerformValidation</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Does the validation on work.
+    /// </summary>
+    /// <param name="_userId">
+    /// Warehouse user to complete the work as.
+    /// </param>
+    /// <param name="_whsTmpCompleteWorkTable">
+    /// Buffer with work headers to be completed.
+    /// </param>
+    /// <param name="_whsTmpCompleteWorkLine">
+    /// Buffer with work lines to be completed.
+    /// </param>
+    /// <returns>
+    /// A list of errors from the validation.
+    /// </returns>
+    protected static List tlcPerformValidation(
+        WHSUserId               _userId,
+        WHSTmpCompleteWorkTable _whsTmpCompleteWorkTable,
+        WHSTmpCompleteWorkLine  _whsTmpCompleteWorkLine)
+    {
+        List errors = new List(Types::String);
+        WHSLicensePlateQuantityValidator    licensePlateQuantityValidator;
+
+        boolean whsWorkManualCompleteLocatedLpValidationFlightEnabled = TLCWhsWorkManualCompleteLocatedLpValidationFlight::instance().isEnabled();
+
+        while select _whsTmpCompleteWorkTable
+        {
+            if (!_whsTmpCompleteWorkTable.TargetLicensePlateId
+                && WHSWorkTable::hasPickLinesWithoutLocatedLP(_whsTmpCompleteWorkTable.WorkId)
+                && WHSWorkTable::hasPickLinesWithLocatedLP(_whsTmpCompleteWorkTable.WorkId))
+            {
+                errors.addEnd(strFmt("@SYP5070018", _whsTmpCompleteWorkTable.WorkId));
+                continue;
+            }
+            
+            if (!WhsWorkManualComplete::tlcCanCompleteWorkWithMultipleLocatedLPs(_whsTmpCompleteWorkTable))
+            {
+                errors.addEnd(strFmt("@WAX:WorkWithoutDifferentLocatedLPError", _whsTmpCompleteWorkTable.WorkId));
+                continue;
+            }
+
+            WhsWorkTransactionType workTransactionType = WhsWorkTransactionType::singletonFromType(_whsTmpCompleteWorkTable.WorkTransType);
+            
+            licensePlateQuantityValidator = WHSLicensePlateQuantityValidator::construct();
+
+            Set locatedLpsForWorkWithNoTargetLp = new Set(Types::String);
+                
+            if (workTransactionType &&
+                 (workTransactionType.isOutbound() ||
+                  _whsTmpCompleteWorkTable.WorkTransType == WHSWorkTransType::Replenishment))
+            {
+                while select _whsTmpCompleteWorkLine
+                    where _whsTmpCompleteWorkLine.WorkId       == _whsTmpCompleteWorkTable.WorkId
+                        && (_whsTmpCompleteWorkLine.WorkStatus == WHSWorkStatus::Open
+                        ||  _whsTmpCompleteWorkLine.WorkStatus == WHSWorkStatus::InProcess)
+                {
+                    if (WhsWorkManualComplete::validateWorkTypeForTmpCompleteWorkLine(_whsTmpCompleteWorkLine)
+                        && !_whsTmpCompleteWorkLine.isPutBefore())
+                    {
+                        if (WMSLocation::find(_whsTmpCompleteWorkLine.wmsLocationId, _whsTmpCompleteWorkTable.InventLocationId).whsLocationIsLPControlled())
+                        {
+                            if (!_whsTmpCompleteWorkLine.TargetLicensePlateId)
+                            {
+                                if (_whsTmpCompleteWorkLine.LocatedLPId)
+                                {
+                                    if (whsWorkManualCompleteLocatedLpValidationFlightEnabled)
+                                    {
+                                        locatedLpsForWorkWithNoTargetLp.add(_whsTmpCompleteWorkLine.LocatedLPId);
+                                    }
+                                    licensePlateQuantityValidator.addQuantityOnLP(_whsTmpCompleteWorkLine.InventQtyRemain, _whsTmpCompleteWorkLine.LocatedLPId);
+                                }
+                                else
+                                {
+                                    errors.addEnd(strFmt("@WAX2651", _whsTmpCompleteWorkTable.WorkId));
+                                }
+                            }
+                            else if (_whsTmpCompleteWorkTable.WorkTransType == WHSWorkTransType::PackedContainerPicking
+                                && WHSLicensePlate::isParentLicensePlate(_whsTmpCompleteWorkLine.TargetLicensePlateId))
+                            {
+                                if (!licensePlateQuantityValidator.quantityEqualsTotalParentLPQuantity(_whsTmpCompleteWorkLine.InventQtyRemain, _whsTmpCompleteWorkLine.TargetLicensePlateId))
+                                {
+                                    errors.addEnd(strFmt("@WAX4149", _whsTmpCompleteWorkTable.WorkId));
+                                }
+                            }
+                           /* else if (!licensePlateQuantityValidator.quantityEqualsTotalLPQuantity(_whsTmpCompleteWorkLine.InventQtyRemain, _whsTmpCompleteWorkLine.TargetLicensePlateId))
+                            {
+                                errors.addEnd(strFmt("@WAX4149", _whsTmpCompleteWorkTable.WorkId));
+                            }   */
+                        }
+                        else if (!WhsWorkManualComplete::tlcIsPickWorkLineLicensePlateValid(_whsTmpCompleteWorkTable, _whsTmpCompleteWorkLine))
+                        {
+                            errors.addEnd("@WAX2194");
+                        }
+                    }
+                }
+            }
+
+            if (!licensePlateQuantityValidator.allAddedQuantitiesEqualTotalLPQuantities())
+            {
+                errors.addEnd(strFmt("@SYP5070017", _whsTmpCompleteWorkTable.WorkId));
+            }
+
+            if (whsWorkManualCompleteLocatedLpValidationFlightEnabled)
+            {
+                WhsWorkManualComplete::tlcAddErrorsForWorkWithLocatedLpsWithNoTarget(locatedLpsForWorkWithNoTargetLp, errors, _whsTmpCompleteWorkTable.WorkId);
+            }
+
+            container workTypesWithNotMandatoryLocation = WhsWorkManualComplete::workTypesWithNotMandatoryLocation();
+            select count(RecId) from _whsTmpCompleteWorkLine
+                where _whsTmpCompleteWorkLine.WorkId         == _whsTmpCompleteWorkTable.WorkId
+                    && _whsTmpCompleteWorkLine.wmsLocationId == ''
+                    && _whsTmpCompleteWorkLine.WorkStatus    != WHSWorkStatus::Cancelled
+                    && !(_whsTmpCompleteWorkLine.WorkType    in workTypesWithNotMandatoryLocation);
+
+            if (_whsTmpCompleteWorkLine.RecId > 0)
+            {
+                errors.addEnd(strFmt("@WAX2649", _whsTmpCompleteWorkTable.WorkId));
+            }
+
+            if (!WhsWorkManualComplete::tlcValidateQualityCheckLines(_whsTmpCompleteWorkTable, _whsTmpCompleteWorkLine))
+            {
+                errors.addEnd(strFmt("@WAX:CannotProcessWorkWithQualityCheckLines", _whsTmpCompleteWorkLine.WorkId));
+            }
+
+            WHSWorkTable workTable = WHSWorkTable::find(_whsTmpCompleteWorkTable.WorkId);
+
+            if (!workTable.Frozen
+                && workTable.ReplenishmentDependentWorkBlockingPolicy == WHSReplenishmentDependentWorkBlockingPolicy::IndividualWorkLine
+                && workTable.hasUnFinishedReplenWork())
+            {
+                errors.addEnd(strFmt("@WAX:CannotProcessWorkWithLinesBlockedByReplenishment", workTable.workId));
+            }
+        }
+
+        return errors;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcValidateWorkLineForManualCompletion</Name>
+				<Source><![CDATA[
+    private static void tlcValidateWorkLineForManualCompletion(WHSWorkLine _workLine, WHSUserId _userId)
+    {
+        if (!WhsWorkManualComplete::tlcIsWorkLineValidForManualCompletion(_workLine, _userId))
+        {
+            throw error(strFmt("@WAX:ManualWorkCompleteWorkLineValidationError", _workLine.LineNum, _workLine.workId));
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcIsWorkLineValidForManualCompletion</Name>
+				<Source><![CDATA[
+    private static boolean tlcIsWorkLineValidForManualCompletion(WHSWorkLine _workLine, WHSUserId _userId)
+    {
+        return _workLine.WorkStatus  == WHSWorkStatus::Open ||
+               (_workLine.WorkStatus == WHSWorkStatus::InProcess &&
+                _workLine.UserId     == _userId);
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcAddErrorsForWorkWithLocatedLpsWithNoTarget</Name>
+				<Source><![CDATA[
+    private static void tlcAddErrorsForWorkWithLocatedLpsWithNoTarget(
+        Set _locatedLpsForWorkWithNoTargetLp,
+        List _errors,
+        WHSWorkId _workId)
+    {
+        SetEnumerator se = _locatedLpsForWorkWithNoTargetLp.getEnumerator();
+        WHSLicensePlateId locatedLp1;
+        
+        if (se.moveNext())
+        {
+            locatedLp1 = se.current();
+        }
+        else
+        {
+            return;
+        }
+
+        WHSLicensePlateId locatedLp2;
+        if (se.moveNext())
+        {
+            locatedLp2 = se.current();
+        }
+
+        if (locatedLp2)
+        {
+            _errors.addEnd(strFmt("@WAX:ErrorManualWorkCompleteTmpLineHasMoreThanOneLocatedLpAndNoTargetLp", _workId, locatedLp1, locatedLp2));
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcIsPickWorkLineLicensePlateValid</Name>
+				<Source><![CDATA[
+    private static boolean tlcIsPickWorkLineLicensePlateValid(WHSTmpCompleteWorkTable _whsTmpCompleteWorkTable,
+                                                            WHSTmpCompleteWorkLine  _whsTmpCompleteWorkLine)
+    {
+        // If the target license plate is set on the work header, then the picked license plate will not be used as the target, so no validation is needed.
+        // If the work line has generate license plate set, the target license plate will be auto-generated and in almost all cases it will be unique, so no validation is needed.
+        return _whsTmpCompleteWorkTable.TargetLicensePlateId
+            || _whsTmpCompleteWorkLine.GenerateLP
+            || WHSLicensePlate::tlcValidateLicensePlateQty(_whsTmpCompleteWorkLine.TargetLicensePlateId);
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcValidateQualityCheckLines</Name>
+				<Source><![CDATA[
+    private static boolean tlcValidateQualityCheckLines(
+        WHSTmpCompleteWorkTable _whsTmpCompleteWorkTable,
+        WHSTmpCompleteWorkLine  _whsTmpCompleteWorkLine)
+    {
+        select firstonly RecId from _whsTmpCompleteWorkLine
+            where _whsTmpCompleteWorkLine.WorkId         == _whsTmpCompleteWorkTable.WorkId
+                && _whsTmpCompleteWorkLine.WorkStatus    != WHSWorkStatus::Cancelled
+                && _whsTmpCompleteWorkLine.WorkType      == WHSWorkType::QualityCheck;
+
+        return _whsTmpCompleteWorkLine.RecId == 0;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcValidateWorkLineItemIsSerialActivatedAndAllowsNegativeInventory</Name>
+				<Source><![CDATA[
+    private static void tlcValidateWorkLineItemIsSerialActivatedAndAllowsNegativeInventory(
+        InventTable             _item,
+        WHSWorkLine             _workLine,
+        WHSTmpCompleteWorkLine  _whsTmpCompleteWorkLine,
+        InventSiteId            _pickSiteId,
+        InventLocationId        _pickWarehouse)
+    {
+        if (_item.ItemId
+            && _workLine.WMSLocationId
+            && _workLine.WorkType == WHSWorkType::Pick)
+        {
+            WHSLocationProfile locationProfile = WMSLocation::find(_workLine.WMSLocationId, _pickWarehouse).whsLocationProfile();
+
+            if (!locationProfile.LPControlled
+                && locationProfile.AllowNegative
+                && _item.whsAllowPhysNeg())
+            {
+                InventDim inventDimPick = _workLine.inventDim();
+                inventDimPick.wMSLocationId = _workLine.wmsLocationId;
+                inventDimPick.InventLocationId = _pickWarehouse;
+                inventDimPick.InventSiteId = _pickSiteId;
+
+                inventDimPick = InventDim::findOrCreate(inventDimPick);
+
+                if (WHSInventOnHand::getWorkPhysicalInventHandlingQty(_workLine.ItemId, inventDimPick.InventDimId) < _workLine.InventQtyRemain)
+                {
+                    throw error(strFmt("@WAX:ManualWorkCompleteWorkLineSerialNumberQtyError", _workLine.WorkId, _workLine.LineNum));
+                }
+            }
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcInitializeGTDId</Name>
+				<Source><![CDATA[
+    private static void tlcInitializeGTDId(InventDim _inventDim, InventGTDId_RU _gtdId)
+    {
+        _inventDim.InventGtdId_RU = _gtdId;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcValidateWorkLineIfItemNotAllowsNegativeInventory</Name>
+				<Source><![CDATA[
+    private static void tlcValidateWorkLineIfItemNotAllowsNegativeInventory(
+        InventTable             _item,
+        WHSWorkLine             _workLine,
+        WHSTmpCompleteWorkLine  _whsTmpCompleteWorkLine,
+        InventSiteId            _pickSiteId,
+        InventLocationId        _pickWarehouse)
+    {
+        if (_item.ItemId
+            && _item.isItemGTDActivated()
+            && _workLine.WMSLocationId
+            && _workLine.WorkType == WHSWorkType::Pick)
+        {
+            WHSLocationProfile locationProfile = WMSLocation::find(_workLine.WMSLocationId, _pickWarehouse).whsLocationProfile();
+
+            if (locationProfile
+                && !locationProfile.LPControlled
+                && !locationProfile.AllowNegative
+                && !_item.whsAllowPhysNeg())
+            {
+                InventDim inventDimPick = _workLine.inventDim();
+                inventDimPick.wMSLocationId = _workLine.wmsLocationId;
+                inventDimPick.InventLocationId = _pickWarehouse;
+                inventDimPick.InventSiteId = _pickSiteId;
+                inventDimPick.inventBatchId = _whsTmpCompleteWorkLine.InventBatchId;
+                inventDimPick.InventGtdId_RU = _whsTmpCompleteWorkLine.InventGtdId_RU;
+
+                inventDimPick = InventDim::findOrCreate(inventDimPick);
+
+                InventQty onHandQty = WHSInventOnHand::getWorkPhysicalInventHandlingQty(_workLine.ItemId, inventDimPick.InventDimId);
+
+                if (onHandQty && onHandQty < _workLine.InventQtyRemain)
+                {
+                    throw error("@Inventory_Localization:MobileAppNoQtyForSpecifiedDimError");
+                }
+            }
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcProcessEarlyToteReuse</Name>
+				<Source><![CDATA[
+    private static WHSLicensePlateId tlcProcessEarlyToteReuse(WHSWorkTable _workTable, WHSWorkLine _workLine)
+    {
+        if (!tlcisEarlyToteReuseNoTargetLPChangeFlightEnabled)
+        {
+            WHSLicensePlateId sourceLicensePlateId = _workTable.TargetLicensePlateId;
+
+            if (TLCWarehouseInventoryTransactionStackToteReuseCapabilityFlight::instance().isEnabled()
+                && WHSToteReuseTable::isToteReuseEnabled(_workLine))
+            {
+                WHSToteReuseTable toteReuseTable = WHSToteReuseTable::addNewRecord(_workLine.WorkId, _workTable.TargetLicensePlateId);
+                WHSLicensePlateId temporaryLicensePlateId = toteReuseTable.TmpToteId;
+                if (temporaryLicensePlateId)
+                {
+                    _workTable.TargetLicensePlateId = temporaryLicensePlateId;
+                    _workTable.update();
+                                
+                    if (!WHSInventoryTransactionConfigurationProvider::shouldUseWarehouseInventoryTransactionStack(_workLine.WorkId))
+                    {
+                        sourceLicensePlateId = temporaryLicensePlateId;
+                    }
+                }
+            }
+
+            return sourceLicensePlateId;
+        }
+
+        if (WHSToteReuseTable::isToteReuseEnabled(_workLine))
+        {
+            WHSToteReuseTable toteReuseTable = WHSToteReuseTable::addNewRecord(_workLine.WorkId, _workTable.TargetLicensePlateId);
+            return toteReuseTable.TmpToteId;
+        }
+
+        return _workTable.TargetLicensePlateId;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcRetrieveWorkPutFlow</Name>
+				<Source><![CDATA[
+    private static WHSWorkPutFlow tlcRetrieveWorkPutFlow(WHSWorkTable _workTable, WHSWorkLine _workLine)
+    {
+        if (!WMSLocation::find(_workLine.wmsLocationId, _workTable.InventLocationId).whsLocationIsLPControlled())
+        {
+            return WHSWorkPutFlow::SplitQuantity;
+        }
+        
+        return WHSWorkTable::tlcRetrieveWorkPutFlow(_workLine);
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcunlockManuallyCompletedWorkHeader</Name>
+				<Source><![CDATA[
+    private static void tlcunlockManuallyCompletedWorkHeader(WHSWorkId _workId, WHSUserId _userId)
+    {
+        ttsbegin;
+
+        WHSWorkTable workTable = WHSWorkTable::find(_workId, true);
+        workTable.LockedUser                = '';
+        workTable.WorkManuallyCompletedBy   = _userId;
+        workTable.update();
+
+        if (workTable.WorkStatus == WHSWorkStatus::Closed)
+        {
+            info(strFmt("@WAX2663", workTable.WorkId));
+        }
+
+        ttscommit;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

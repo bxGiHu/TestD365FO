@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCExportPalletTrackingService</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+using Microsoft.Dynamics.ApplicationPlatform.@Client.Instrumentation;
+using Microsoft.Dynamics.Platform.Integration.SharePoint;
+using Microsoft.Dynamics.AX.Framework.FileManagement;
+/// <summary>
+/// Sysoperation class for exporting pallet tracking records
+/// </summary>
+
+[SysOperationContractProcessingAttribute(classstr(TLCExportPalletTrackingContract))]
+class TLCExportPalletTrackingService extends SysOperationServiceBase
+{
+    #File
+    Filename                                fileName;
+    FileIOPermission                        fileIOPermission;
+    TextStreamIo                            file;
+    System.IO.Stream                        stream;
+    utcdatetime                             startdatetime, enddatetime;
+    TLCExportPalletTrackingContract         datacontract;
+
+    #define.Comma(',')
+    #define.Semicolon(';')
+    #define.underScore('_')
+    #define.hyphen('-')
+    #define.slash("\"")
+    #define.pipe('|')
+    #define.plus('+')
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>getFileName</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Gets or Builds File Name
+    /// </summary>
+    /// <returns>Filename</returns>
+    private FileName getFileName()
+    {
+        if(!fileName)
+        {
+            TransDate systemDate = DateTimeUtil::date(DateTimeUtil::applyTimeZoneOffset(DateTimeUtil::getSystemDateTime(), Timezone::GMTMINUS0600CENTRALTIME));
+
+            filename = "Pallet Export";
+            fileName = fileName+#csv;
+        }
+        return fileName;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>initFile</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Create and Opens the File for data writing
+    /// </summary>
+    private void initFile()
+    {
+        #define.SysDefault(0);
+        filename = this.getFileName();
+        fileIOPermission = new FileIOPermission(filename, #io_write);
+        fileIOPermission.assert();
+        file = TextStreamIo::constructForWrite(#SysDefault);
+        file.outFieldDelimiter(#Comma);
+        file.outRecordDelimiter(#delimiterCRLF); //\r\n
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>initFromDataContract</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Inits variables based on user specified parameters
+    /// </summary>
+    /// <param name="_dataContract">user specified parameters</param>
+    private void initFromDataContract(TLCExportPalletTrackingContract  _dataContract)
+    {
+        dataContract    = _dataContract;
+        if (!this.isExecutingInBatch())
+        {
+            startDateTime = DateTimeUtil::newDateTime(dataContract.parmStartDate(), 0); // Start of the day
+            endDateTime = DateTimeUtil::newDateTime(dataContract.parmEndDate(), 86399);
+            
+            
+        }
+        else
+        {
+            
+           
+            
+        }
+        
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>exportrecords</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// exports records to .csv file
+    /// </summary>
+    /// <param name = "_contract">contarct of service class</param>
+    public void exportrecords(TLCExportPalletTrackingContract _datacontract)
+    {
+        this.initFromDataContract(_dataContract);
+        this.initFile();
+        this.runDataExtract();
+        File::SendFileToUser(file.getStream(), filename);
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>runDataExtract</Name>
+				<Source><![CDATA[
+    private void runDataExtract()
+    {
+        container header, line;
+        Set recIdSet = new Set(Types::Int64);
+        TLCPalletTrackingTable palletTrackingTable;
+        TLCPalletTrackingLine  palletTrackingLine;
+        SalesTable             salesTable;
+        InventTransferTable    transferTable;
+        Name location, otherparty, otherref;
+        Transdate movdate;
+        Qty palletqty;
+        ttsBegin;
+        // Write the header to the CSV
+        header = ["@TLC:TLCPalletExpLoc","@TLC:TLCOtherParty","@TLC:TLCDirection","@TLC:TLCMovDate",'@TLC:TLCRef',"@TLC:TLCOtherRef","@TLC:TLCExpEquip","@TLC:TLCExpQty"];
+        file.write(header);
+        header = conNull();
+        // Query data and write to CSV
+        Query query = new Query();
+        QueryBuildDataSource qbds = query.addDataSource(tableNum(TLCPalletTrackingTable));
+        QueryBuildDataSource qbdsline = qbds.addDataSource(tableNum(TLCPalletTrackingLine));
+        qbdsline.addLink(fieldNum(TLCPalletTrackingTable, LoadId), fieldNum(TLCPalletTrackingLine, LoadId));
+        QueryBuildRange qbr;
+
+        if (datacontract.parmStartDate() && datacontract.parmEndDate())
+        {
+            qbr = qbds.addRange(fieldNum(TLCPalletTrackingTable, HeaderDate));
+            qbr.value(queryRange(startDateTime, endDateTime));
+        }
+
+        QueryRun queryRun = new QueryRun(query);
+        while (queryRun.next())
+        {
+            palletTrackingTable = queryRun.get(tableNum(TLCPalletTrackingTable));
+            palletTrackingLine  = queryRun.get(tableNum(TLCPalletTrackingLine));
+            // Construct each line of the CSV
+            if (palletTrackingLine.WorkTransType == WHSWorkTransType::Sales)
+            {
+                salesTable  = SalesTable::find(palletTrackingLine.OrderNum);
+                location    = TLCWHSPallet::find(salesTable.InventLocationId).Glid;
+                otherparty  = TLCCustomerPallet::find(salesTable.CustAccount).Glid;
+                otherref    = salesTable.PurchOrderFormNum;
+
+            }
+            else
+            {
+                transferTable = InventTransferTable::find(palletTrackingLine.OrderNum);
+                location    = TLCWHSPallet::find(transferTable.InventLocationIdFrom).Glid;
+                otherparty  = TLCWHSPallet::find(transferTable.InventLocationIdTo).Glid;
+                otherref = "@TLC:TLCTransfer";
+            }
+            movdate     = DateTimeUtil::date(palletTrackingTable.HeaderDate);
+            palletqty   = palletTrackingLine.PalletCounts;
+             line =       [location,
+                           otherparty,           // Other Party
+                           "@TLC:TLCExpOut",
+                            movdate,
+                            palletTrackingLine.OrderNum,                // Ref
+                            otherref,
+                            "@TLC:TLCEXPEqupValue",
+                            palletqty];      // Quantity];
+            file.write(line);
+            // Capture the RecId for records to be updated
+            recIdSet.add(palletTrackingTable.RecId);
+    
+        }
+        // Update posted field for all captured RecIds
+        SetEnumerator setEnumerator = recIdSet.getEnumerator();
+        while (setEnumerator.moveNext())
+        {
+            RefRecId recId = setEnumerator.current();
+            select forupdate palletTrackingTable
+            where palletTrackingTable.RecId == recId;
+            if (palletTrackingTable)
+            {
+                palletTrackingTable.Posted = NoYes::Yes;
+                palletTrackingTable.update();
+
+                update_recordset pallettrackingline
+                setting Posted = NoYes::Yes
+                where palletTrackingLine.LoadId ==  palletTrackingTable.LoadId;
+
+            }
+        }
+        ttsCommit;
+
+
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

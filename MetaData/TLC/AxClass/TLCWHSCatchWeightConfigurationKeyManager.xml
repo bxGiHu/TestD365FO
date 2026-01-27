@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>tlcWHSCatchWeightConfigurationKeyManager</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// The <c>WHSCatchWeightConfigurationKeyManager</c> class exposes whether the Warehouse management catch weight configuration key is enabled.
+/// </summary>
+internal final class TLCWHSCatchWeightConfigurationKeyManager
+{
+    static private TLCWHSCatchWeightConfigurationKeyManager instance;
+    private boolean isEnabled;
+
+   
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>new</Name>
+				<Source><![CDATA[
+    private void new()
+    {
+        isEnabled = this.isConfigurationKeyEnabled();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>instance</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Instance method TLCWHSCatchWeightConfigurationKeyManager 
+    /// </summary>
+    /// <returns>instance</returns>
+    [Hookable(false)]
+    public static TLCWHSCatchWeightConfigurationKeyManager instance()
+    {
+        if (!instance)
+        {
+            instance = new TLCWHSCatchWeightConfigurationKeyManager();
+        }
+
+        return instance;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>clearInstance</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// clearInstance
+    /// </summary>
+    internal static void clearInstance()
+    {
+        instance = null;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>isEnabled</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Enable method for the class
+    /// </summary>
+    /// <returns>boolean</returns>
+    [Hookable(false)]
+    internal boolean isEnabled()
+    {
+        return isEnabled;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>isConfigurationKeyEnabled</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// isConfigurationKeyEnabled
+    /// </summary>
+    /// <returns>boolean</returns>
+    private boolean isConfigurationKeyEnabled()
+    {
+        return isConfigurationkeyEnabled(configurationKeyNum(WHSCatchWeight));
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>mustInvokeNonCatchWeightEnabledMethod</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// mustInvokeNonCatchWeightEnabledMethod
+    /// </summary>
+    /// <param name = "_methodName">str</param>
+    /// <param name = "_isCWItem">boolean</param>
+    /// <param name = "_qty">ProductQuantity</param>
+    /// <returns>boolean</returns>
+    private boolean mustInvokeNonCatchWeightEnabledMethod(str _methodName, boolean _isCWItem, ProductQuantity _qty)
+    {
+        if (!_isCWItem)
+        {
+            if (_qty)
+            {
+                throw error(Error::wrongUseOfFunction(_methodName));
+            }
+        }
+
+        return !_isCWItem;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>invokingNonCatchWeightEnabledMethod</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// invokingNonCatchWeightEnabledMethod
+    /// </summary>
+    /// <param name = "_methodName">str</param>
+    /// <param name = "_isCWItem">boolean</param>
+    private void invokingNonCatchWeightEnabledMethod(str _methodName, boolean _isCWItem)
+    {
+        if (_isCWItem)
+        {
+            throw error(Error::wrongUseOfFunction(_methodName));
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>executedNonCatchWeightQuantityLogic</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Logs the end of the execution of non catch weight enabled logic.
+    /// </summary>
+    /// <param name = "_methodName">
+    /// Name of the method.
+    /// </param>
+    /// <param name = "_cwQty">
+    /// A returned catch weight quantity.
+    /// </param>
+    [Hookable(false)]
+    internal void executedNonCatchWeightQuantityLogic(str _methodName, PdsCWQty _cwQty)
+    {
+        if (_cwQty)
+        {
+            throw error(Error::wrongUseOfFunction(_methodName));
+        }
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

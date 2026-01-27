@@ -10,3 +10,6 @@
 /.vs/Repos/CopilotIndices/17.14.1561.44479/SemanticSymbols.db-shm
 /.vs/Repos/CopilotIndices/17.14.1561.44479/SemanticSymbols.db-wal
 *.vsidx
+*.db
+*.db-shm
+*.db-wal

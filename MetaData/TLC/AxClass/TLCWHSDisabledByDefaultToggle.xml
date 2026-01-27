@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>tlcWHSDisabledByDefaultToggle</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// TLCWHSDisabledByDefaultToggle
+/// </summary>
+internal class TLCWHSDisabledByDefaultToggle implements TLCWHSIFeatureToggle
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>isEnabled</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// isEnabled
+    /// </summary>
+    /// <returns>boolean</returns>
+    public boolean isEnabled()
+    {
+        const int MaxLengthOfFlightNameInCarbon = 64;
+        SysFlightName flightName = classId2Name(classIdGet(this));
+        SysFlightName carbonFlightName = subStr(flightName, 1, MaxLengthOfFlightNameInCarbon);
+
+        if (flightName == carbonFlightName)
+        {
+            return isFlightEnabled(flightName);
+        }
+        return isFlightEnabled(flightName) || isFlightEnabled(carbonFlightName);
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

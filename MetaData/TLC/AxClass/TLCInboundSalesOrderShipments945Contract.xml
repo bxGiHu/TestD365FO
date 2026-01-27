@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCInboundSalesOrderShipments945Contract</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// This class is used for the 945 SO Inbound batch job.
+/// </summary>
+[DataContractAttribute]
+internal final class TLCInboundSalesOrderShipments945Contract 
+{
+    str         packedQuery;
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>parmQuery</Name>
+				<Source><![CDATA[
+    /// <summary>
+    ///  This method is used for the 945 SO Inbound batch job.
+    /// </summary>
+    /// <param name = "_packedQuery">PackedQuery</param>
+    /// <returns>PackedQuery</returns>
+    [DataMemberAttribute,
+        AifQueryTypeAttribute('_packedQuery', querystr(TLCInboundSalesOrderShipments945Query))
+    ]
+    public str parmQuery(str _packedQuery = packedQuery)
+    {
+        packedQuery = _packedQuery;
+
+        return packedQuery;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>getQuery</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// This method is used for the 945 SO Inbound batch job.
+    /// </summary>
+    /// <returns>Query</returns>
+    public Query getQuery()
+    {
+        return new Query(SysOperationHelper::base64Decode(packedQuery));
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>setQuery</Name>
+				<Source><![CDATA[
+   /// <summary>
+    /// This method is used for the 945 SO Inbound batch job.
+   /// </summary>
+   /// <param name = "_query">Query</param>
+    public void setQuery(Query _query)
+    {
+        packedQuery = SysOperationHelper::base64Encode(_query.pack());
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

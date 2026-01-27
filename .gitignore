@@ -1,0 +1,16 @@
+﻿################################################################################
+# This .gitignore file was automatically created by Microsoft(R) Visual Studio.
+################################################################################
+
+*.sqlite
+*.db
+*.db-shm
+*.db-wal
+*.vsidx
+*.wsuo
+*.json
+*.dll
+*.pdb
+*.cache
+*.exe
+*.bin

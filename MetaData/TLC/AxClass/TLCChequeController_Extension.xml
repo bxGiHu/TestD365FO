@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCChequeController_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Extension class for ChequeController
+/// </summary>
+[ExtensionOf(classstr(ChequeController))]
+Public final class TLCChequeController_Extension
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>determineReportMenuOutput</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// extension method for determineReportMenuOutput
+    /// </summary>
+    /// <param name = "_chequeFormType">_chequeFormType</param>
+    /// <param name = "_bankChequeLayout">_bankChequeLayout</param>
+    /// <returns>reportname</returns>
+    protected str determineReportMenuOutput(ChequeFormType _chequeFormType, BankChequeLayout _bankChequeLayout)
+    {
+        SrsCatalogItemName reportname = next determineReportMenuOutput(_chequeFormType, _bankChequeLayout);
+        if (reportname == ssrsReportStr(Cheque_CA, Report))  
+        {
+            reportname = ssrsReportStr(TLCCheque_CA, Report);
+        }
+        else if (reportname == ssrsReportStr(Cheque_US, Report))
+        {
+            reportname = ssrsReportStr(TLCCheque_US, Report);
+        }
+        return reportname;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

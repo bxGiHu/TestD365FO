@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCSalesConfirmDP_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// The class is an extension of SalesConfirmDP for custom report
+/// </summary>
+[ExtensionOf(classStr(SalesConfirmDP))]
+final class TLCSalesConfirmDP_Extension
+{
+    public TLCSalesConfirmMarkupTmp  salesMarkupTransTmp;
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>getTLCSalesMarkupTransTmp</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Gets data from the <c>salesMarkupTransTmp</c> table.
+    /// </summary>
+    /// <returns>
+    /// The data from the <c>salesMarkupTransTmp</c> table.
+    /// </returns>
+    [SRSReportDataSetAttribute(tableStr(TLCSalesConfirmMarkupTmp))]
+    public TLCSalesConfirmMarkupTmp getTLCSalesMarkupTransTmp()
+    {
+        select salesMarkupTransTmp where salesMarkupTransTmp.CreatedTransactionId == this.parmCreatedTransactionId();
+        return salesMarkupTransTmp;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>insertSalesOrderConfirmationHeader</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Inserts the sales order confirmation header.
+    /// </summary>
+    /// <param name = "_salesConfirmHeaderTmp">
+    /// A <c>SalesConfirmHeaderTmp</c> sales order confirmation header record to insert.
+    /// </param>
+    protected void insertSalesOrderConfirmationHeader(SalesConfirmHeaderTmp _salesConfirmHeaderTmp)
+    {
+        Map headerCharges = new Map(Types::String, Types::Real);
+        Map lineCharges   = new Map(Types::String, Types::Real);
+        Map markupTxtMap  = new Map(Types::String, Types::String);
+        CustConfirmTrans  custConfirmTrans;
+        MarkupTrans markupHeader, markupLine;
+        Set markupCodes   = new Set(Types::String);
+        MarkupCode  markupCodeLocal;
+        AmountCur   totalAmount;
+        CustConfirmJour custConfirmJour;
+        
+        next insertSalesOrderConfirmationHeader(_salesConfirmHeaderTmp);
+
+        salesMarkupTransTmp.clear();
+        custConfirmJour = CustConfirmJour::findRecId(_salesConfirmHeaderTmp.JournalRecId);
+        
+        salesMarkupTransTmp.SalesTaxAmount  = custConfirmJour.SumTax;
+
+        while select markupHeader
+        where markupHeader.TransTableId == tableNum(custConfirmJour) &&
+          markupHeader.TransRecId   == custConfirmJour.RecId
+        {
+            markupCodeLocal = markupHeader.MarkupCode;
+            totalAmount     = headerCharges.exists(markupCodeLocal) ? headerCharges.lookup(markupCodeLocal) : 0;
+            totalAmount    += markupHeader.Value;
+            headerCharges.insert(markupCodeLocal, totalAmount);
+
+            if (!markupTxtMap.exists(markupCodeLocal) && markupHeader.Txt)
+            {
+                markupTxtMap.insert(markupCodeLocal, markupHeader.Txt);
+            }
+            markupCodes.add(markupCodeLocal);
+        }
+
+        // Process line-level markups for all custConfirmJour lines
+        while select custConfirmTrans
+        where custConfirmTrans.SalesId == custConfirmJour.SalesId &&
+          custConfirmTrans.ConfirmId == custConfirmJour.ConfirmId
+        {
+            while select markupLine
+            where markupLine.TransTableId == tableNum(custConfirmTrans) &&
+              markupLine.TransRecId   == custConfirmTrans.RecId
+            {
+                markupCodeLocal = markupLine.MarkupCode;
+                totalAmount     = lineCharges.exists(markupCodeLocal) ? lineCharges.lookup(markupCodeLocal) : 0;
+                totalAmount    += markupLine.Value;
+                lineCharges.insert(markupCodeLocal, totalAmount);
+
+                if (!markupTxtMap.exists(markupCodeLocal) && markupLine.Txt)
+                {
+                    markupTxtMap.insert(markupCodeLocal, markupLine.Txt);
+                }
+                markupCodes.add(markupCodeLocal);
+            }
+        }
+
+        // Union of all markup codes and insert combined result
+        SetEnumerator setEnum = markupCodes.getEnumerator();
+        
+        if (!setEnum.moveNext() && custConfirmJour.SumTax)
+        {
+            salesMarkupTransTmp.JournalRecId = custConfirmJour.RecId;
+            salesMarkupTransTmp.insert();
+        }
+        else
+        {
+            setEnum = markupCodes.getEnumerator();
+            while (setEnum.moveNext())
+            {
+                markupCodeLocal = setEnum.current();
+                totalAmount     = 0;
+
+                if (headerCharges.exists(markupCodeLocal))
+                {
+                    totalAmount += headerCharges.lookup(markupCodeLocal);
+                }
+
+                if (lineCharges.exists(markupCodeLocal))
+                {
+                    totalAmount += lineCharges.lookup(markupCodeLocal);
+                }
+
+                salesMarkupTransTmp.MarkupCode   = markupCodeLocal;
+                salesMarkupTransTmp.Txt          = markupTxtMap.exists(markupCodeLocal) ? markupTxtMap.lookup(markupCodeLocal) : '';
+                salesMarkupTransTmp.Value        = totalAmount;
+                salesMarkupTransTmp.JournalRecId = custConfirmJour.RecId;
+                salesMarkupTransTmp.insert();
+            }
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>initializeSalesOrderConfirmationHeader</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Initializes a sales order confirmation header.
+    /// </summary>
+    /// <returns>
+    /// The initialized <c>SalesConfirmHeaderTmp</c> sales order confirmation header record.
+    /// </returns>
+    protected SalesConfirmHeaderTmp initializeSalesOrderConfirmationHeader()
+    {
+        SalesConfirmHeaderTmp   salesConfirmHeaderTmp;
+        SalesTable              salesTable;
+
+        salesConfirmHeaderTmp = next initializeSalesOrderConfirmationHeader();
+        
+        salesTable                                = this.parmCustConfirmJour().salesTable();
+        salesConfirmHeaderTmp.TLCInvoiceAccount   = this.parmCustConfirmJour().InvoiceAccount;
+        salesConfirmHeaderTmp.TLCCustAccount      = this.parmCustConfirmJour().OrderAccount;
+        salesConfirmHeaderTmp.TLCDeliveryDate     = salesTable.DeliveryDate;
+        salesConfirmHeaderTmp.TLCCurrencyCode     = this.parmCustConfirmJour().CurrencyCode;
+        salesConfirmHeaderTmp.TLCDlvModeTxt       = DlvMode::find(this.parmCustConfirmJour().DlvMode).Txt;
+        salesConfirmHeaderTmp.TLCDlvTermTxt       = DlvTerm::find(this.parmCustConfirmJour().DlvTerm).Txt;
+        salesConfirmHeaderTmp.TLCInventLocationId = InventLocation::find(this.parmCustConfirmJour().salesTable().inventLocationId).Name;
+        salesConfirmHeaderTmp.TLCPaymentTerms     = PaymTerm::find(this.parmCustConfirmJour().Payment).Description;
+        salesConfirmHeaderTmp.TLCBillTo           = salesTable.invoiceName();
+        salesConfirmHeaderTmp.TLCBillToAddress    = DirUtility::replaceAddressTokenLanguage(LogisticsPostalAddress::findRecIdNoCache(this.parmCustConfirmJour().salesTable().invoicePostalAddressRecId()), this.parmCustConfirmJour().LanguageId);
+        salesConfirmHeaderTmp.TLCShipTo           = this.parmCustConfirmJour().DeliveryName;
+        salesConfirmHeaderTmp.TLCShipToAddress    = this.parmCustConfirmJour().deliveryAddress();
+        salesConfirmHeaderTmp.SalesAdministrator  = HcmWorker::find(salesTable.WorkerSalesResponsible).name();
+        
+        return salesConfirmHeaderTmp;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>initializeSalesOrderConfirmationLine</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Initializes a sales order confirmation line.
+    /// </summary>
+    /// <param name = "_salesConfirmHeaderTmp">
+    /// A <c>SalesConfirmHeaderTmp</c> record which is the sales order confirmation header.
+    /// </param>
+    /// <param name = "_confirmationLineSelection">
+    /// A <c>SalesConfirmDPConfirmationLineQuerySelection</c> object which the sales order confirmation line should be initialized from.
+    /// </param>
+    /// <returns>
+    /// The initialized <c>SalesConfirmDetailsTmp</c> sales order confirmation line record.
+    /// </returns>
+    protected SalesConfirmDetailsTmp initializeSalesOrderConfirmationLine(
+        SalesConfirmHeaderTmp                           _salesConfirmHeaderTmp,
+        SalesConfirmDPConfirmationLineQuerySelection    _confirmationLineSelection)
+    {
+        SalesConfirmDetailsTmp  salesConfirmTmp;
+        CustConfirmTrans  custConfirmTrans;
+        InventTable       inventTable;
+        Amount priceAmount, discAmount;
+        boolean isCWItem;
+
+        salesConfirmTmp = next initializeSalesOrderConfirmationLine(
+        _salesConfirmHeaderTmp,
+        _confirmationLineSelection);
+
+        isCWItem                            = PdsGlobal::pdsIsCWItem(salesConfirmTmp.ItemId);
+        custConfirmTrans                    = _confirmationLineSelection.parmCustConfirmTrans();
+        inventTable                         = InventTable::find(custConfirmTrans.ItemId);
+        salesConfirmTmp.Name                = inventTable.productName(SystemParameters::getSystemLanguageId());
+        salesConfirmTmp.TLCExternalItemName = strFmt('       %1  %2', custConfirmTrans.ExternalItemId, inventTable.externalItemDescription(moduleinventcustvend::Cust, custConfirmTrans.salesLine().orderAccount()));
+        salesConfirmTmp.SalesPrice          = custConfirmTrans.SalesPrice - custConfirmTrans.DiscPercent - custConfirmTrans.DiscAmount;
+        priceAmount                         = custConfirmTrans.SalesPrice - custConfirmTrans.DiscAmount;
+        discAmount                          = (custConfirmTrans.DiscPercent/100) * priceAmount;
+        salesConfirmTmp.SalesPrice          = (priceAmount - discAmount);
+        
+        if (isCWItem)
+        {
+            salesConfirmTmp.TLCCases        = custConfirmTrans.PdsCWQty;
+            salesConfirmTmp.TLCWeight       = salesConfirmTmp.Qty;
+        }
+        else
+        {
+            salesConfirmTmp.TLCCases         = salesConfirmTmp.Qty;
+            salesConfirmTmp.TLCWeight        = inventTable.NetWeight * salesConfirmTmp.Qty;
+        }
+        
+        return salesConfirmTmp;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

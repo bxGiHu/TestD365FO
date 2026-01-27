@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCPrintMgmtDocTypeSalesInv</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// The class is an used for print management on sales invoice custom report.
+/// </summary>
+class TLCPrintMgmtDocTypeSalesInv
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>PrintMgmtDocType_getDefaultReportFormatDelegate</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// method for assigned _docType for print management
+    /// </summary>
+    /// <param name = "_docType">_docType</param>
+    /// <param name = "_result">_result</param>
+    [SubscribesTo(classStr(PrintMgmtDocType), delegateStr(PrintMgmtDocType, getDefaultReportFormatDelegate))]
+    public static void PrintMgmtDocType_getDefaultReportFormatDelegate(PrintMgmtDocumentType _docType, EventHandlerResult _result)
+    {
+        switch (_docType)
+        {
+            case PrintMgmtDocumentType::SalesOrderInvoice:
+                _result.result(ssrsReportStr(TLCSalesInvoice, Report));
+                break;
+            case PrintMgmtDocumentType::SalesOrderConfirmation:
+                _result.result(ssrsReportStr(TLCSalesConfirm, Report));
+                break;
+            case PrintMgmtDocumentType::SalesFreeTextInvoice:
+                _result.result(ssrsReportStr(TLCFreeTextInvoice, Report));
+                break;
+            case PrintMgmtDocumentType::SalesOrderPackingSlip:
+                _result.result(ssrsReportStr(TLCSalesPackingSlipReport, Report));
+                break;
+            case PrintMgmtDocumentType::PurchaseOrderConfirmationRequest,
+                 PrintMgmtDocumentType::PurchaseOrderRequisition,
+                 PrintMgmtDocumentType::PurchAgreementConfirmation:
+                _result.result(ssrsReportStr(TLCPurchPurchaseConfirm, Report));
+                break;
+            case PrintMgmtDocumentType::WHSBOL:
+                _result.result(ssrsReportStr(TLCWHSBillOfLading, Report));
+                break;
+        }
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

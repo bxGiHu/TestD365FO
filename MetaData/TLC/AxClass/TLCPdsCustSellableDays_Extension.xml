@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCPdsCustSellableDays_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+[ExtensionOf(tableStr(PdsCustSellableDays))]
+final class TLCPdsCustSellableDays_Extension  
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>lastLineNum</Name>
+				<Source><![CDATA[
+    public static LineNum lastLineNum()
+    {
+        return (select maxof(TLCLineNum) from PdsCustSellableDays).TLCLineNum;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>insert</Name>
+				<Source><![CDATA[
+    public void insert()
+    {
+        if(!this.TLCLineNum)
+        {
+            this.TLCLineNum = PdsCustSellableDays::lastLineNum() + 1;
+        }
+        next insert();
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

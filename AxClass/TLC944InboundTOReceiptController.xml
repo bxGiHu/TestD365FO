@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLC944InboundTOReceiptController</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// This class is used for the 944 Inbound TO Receipt batch job.
+/// </summary>
+internal final class TLC944InboundTOReceiptController extends SysOperationServiceController
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>main</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// This method is used for the 944 Inbound TO Receipt batch job.
+    /// </summary>
+    /// <param name = "_args">Args</param>
+    public static void main(Args _args)
+    {
+        TLC944InboundTOReceiptController controller;
+        controller = new TLC944InboundTOReceiptController();
+        controller.parmShowDialog(true);
+        controller.parmArgs(_args);
+        controller.startOperation();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>construct</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// This method is used for the 944 Inbound TO Receipt batch job.
+    /// </summary>
+    /// <param name = "_executionMode">ExecutionMode</param>
+    /// <returns>TLC944InboundTOReceiptController</returns>
+    public static TLC944InboundTOReceiptController construct(SysOperationExecutionMode _executionMode = SysOperationExecutionMode::Synchronous)
+    {
+        TLC944InboundTOReceiptController controller;
+        controller = new TLC944InboundTOReceiptController();
+        controller.parmExecutionMode(_executionMode);
+        return controller;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>new</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// This method is used for the 944 Inbound TO Receipt batch job.
+    /// </summary>
+    protected void new()
+    {
+        super(classStr(TLC944InboundTOReceiptService), 
+            methodStr(TLC944InboundTOReceiptService, processOperation), 
+            SysOperationExecutionMode::Synchronous);
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>defaultCaption</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// This method is used for the 944 Inbound TO Receipt batch job.
+    /// </summary>
+    /// <returns>Caption</returns>
+    public ClassDescription defaultCaption()
+    {
+        return "@TLC:TLC944InbouTOCap";
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

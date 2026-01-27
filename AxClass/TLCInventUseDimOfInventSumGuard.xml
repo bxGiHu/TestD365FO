@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>tlcInventUseDimOfInventSumGuard</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// The <c>InventUseDimOfInventSumGuard</c> class handles the flighting logic to use dimension values from <c>InventSum</c>.
+/// </summary>
+internal final class TLCInventUseDimOfInventSumGuard
+{
+    static private TLCInventUseDimOfInventSumGuard singleton;
+    private boolean isDataupgradeCompleted;
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>new</Name>
+				<Source><![CDATA[
+    private void new()
+    {
+        isDataupgradeCompleted = this.hasDataupgradeCompleted();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>hasDataupgradeCompleted</Name>
+				<Source><![CDATA[
+    private boolean hasDataupgradeCompleted()
+    {
+        return InventSumInventDimEnable::hasDataUpgradeCompleted();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>shouldValidateDataUpgrade</Name>
+				<Source><![CDATA[
+    [Wrappable(true), Replaceable(true)]
+    internal boolean shouldValidateDataUpgrade()
+    {
+        return true;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>validate</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Ensures that data upgrade was completed. If not, throw and explain how to fix systen.
+    /// </summary>
+    /// <param name = "_throwError">boolean</param>
+    [Hookable(false)]
+    internal static void validate(boolean _throwError = true)
+    {
+        if (!singleton)
+        {
+            singleton = new TLCInventUseDimOfInventSumGuard();
+        }
+
+        if (!singleton.isDataupgradeCompleted && singleton.shouldValidateDataUpgrade())
+        {
+            if (_throwError)
+            {
+                throw error(strFmt("@SCM:InventUseDimOfInventSumGuardUpdateNotHappenedError", "@SCM:InventSumDenormalizationDBUpgradeActionCaption", "@SYS10437", "@SYS76406", "@DataMaintenance:NavigationButton"));
+            }
+            else
+            {
+                warning(strFmt("@SCM:InventUseDimOfInventSumGuardUpdateNotHappenedError", "@SCM:InventSumDenormalizationDBUpgradeActionCaption", "@SYS10437", "@SYS76406", "@DataMaintenance:NavigationButton"));
+            }
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>canUseDenorm</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Ensures that data upgrade was completed. If not, throw and explain how to fix systen.
+    /// </summary>
+    /// <returns>Boolean</returns>
+    [Hookable(false)]
+    internal static boolean canUseDenorm()
+    {
+        if (!singleton)
+        {
+            singleton = new TLCInventUseDimOfInventSumGuard();
+        }
+
+        return singleton.isDataupgradeCompleted;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCEDI943OutboundBatchContract</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Contract Class for TLCEDI943OutboundBatchService
+/// </summary>
+[DataContract]
+class TLCEDI943OutboundBatchContract
+{
+    PurchIdBase             purchId;
+    PurchInventLocationId   inventLocationId;
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>parmPurchIdBase</Name>
+				<Source><![CDATA[
+    [DataMember, SysOperationLabel("@SYS15812")]
+    public PurchIdBase parmPurchIdBase(PurchIdBase _purchId = purchId)
+    {
+        purchId = _purchId;
+        return purchId;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>parmPurchInventLocationId</Name>
+				<Source><![CDATA[
+    [DataMember, SysOperationLabel("@SYS6437")]
+    public PurchInventLocationId parmPurchInventLocationId(PurchInventLocationId _inventLocationId = inventLocationId)
+    {
+        inventLocationId = _inventLocationId;
+        return inventLocationId;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

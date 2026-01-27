@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCExportPalletTrackingContract</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// contarct class for TLCExportPalletTrackingService
+/// </summary>
+[DataContractAttribute]
+class TLCExportPalletTrackingContract
+{
+    StartDate            startdate;
+    EndDate              enddate;
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>parmStartdate</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// startdate of the ocntract
+    /// </summary>
+    /// <param name = "_startdate">startdate</param>
+    /// <returns>startdate</returns>
+    [DataMemberAttribute, SysOperationDisplayOrderAttribute('1')]
+    public StartDate parmStartdate(StartDate _startdate = startdate)
+    {
+        startdate = _startdate;
+        return startdate;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>parmEnddate</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// enddate of the contract
+    /// </summary>
+    /// <param name = "_endddate">enddate</param>
+    /// <returns>enddate</returns>
+    [DataMemberAttribute, SysOperationDisplayOrderAttribute('2')]
+    public EndDate parmEnddate(EndDate _endddate = enddate)
+    {
+        enddate = _endddate;
+        return enddate;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

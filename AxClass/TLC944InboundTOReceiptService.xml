@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLC944InboundTOReceiptService</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// This class is used for the 944 Inbound TO Receipt batch job.
+/// </summary>
+/// 
+internal final class TLC944InboundTOReceiptService extends SysOperationServiceBase
+{
+    
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>processOperation</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// This method is used for the 944 Inbound TO Receipt batch job.
+    /// </summary>
+    /// <param name = "_dataContract">TLC944InboundTOReceiptContract</param>
+    public void processOperation(TLC944InboundTOReceiptContract _dataContract)
+    {
+        Query                                       query;
+        QueryRun                                    queryRun;
+        TLC944InboundTOReceiptHeader                tLC944InboundTOReceiptHeader;
+        TLC944InboundTOReceiptLine                  tLC944InboundTOReceiptLine;
+        PdsCatchWeightItem                          pdsCatchWeightItemExists;
+        WHSWorkTable                                whsWorkTableBuild;
+        WHSWorkTable                                whsWorkTableTLC;
+        WHSWorkLine                                 whsWorkLineTLC;
+        WHSCatchWeightTag                           whsCatchWeightTagUpdateLicense;
+        InventDim                                   inventDimTLCUpdate;
+        TLC944InboundTOReceiptHeader                tlc944InboundTOReceiptHeaderUpdate,tlc944InboundTOReceiptHeaderError;
+        TLC944InboundTOReceiptLine                  tLC944InboundTOReceiptLineCW,tLC944InboundTOReceiptLineQty;
+
+        WHSDefaultContainerTypeCode                 containerType       = "";
+        WHSParameters                               whsParametersTLC    = WHSParameters::find();
+        WhsWorkExecute                              workExecute         = WhsWorkExecute::construct();
+
+        WhsWorkExecuteDisplay                       whsDisplay          = WhsWorkExecuteDisplay::construct(WHSWorkExecuteMode::LicensePlateReceiving);
+
+        WhsWorkExecuteDisplayLPReceiving            lpReceivingExt      = whsDisplay as WhsWorkExecuteDisplayLPReceiving;
+        
+        query = _dataContract.getQuery();
+
+        // create a new queryrun object
+        queryRun = new queryRun(query);
+
+        while(queryRun.next())
+        {
+            tLC944InboundTOReceiptHeader = queryRun.get(tableNum(TLC944InboundTOReceiptHeader));
+            tLC944InboundTOReceiptLine   = queryRun.get(tableNum(TLC944InboundTOReceiptLine));
+
+            try
+            {
+                ttsbegin;
+                lpReceivingExt.createWorkFromLicensePlateAutomate(tLC944InboundTOReceiptLine.LicensePlateId,containerType,whsParametersTLC.TLCWHSUserId,workExecute);
+                ttscommit;
+
+                select firstonly pdsCatchWeightItemExists
+                    where pdsCatchWeightItemExists.ItemId == tLC944InboundTOReceiptLine.ItemId;
+                
+                select firstonly WorkBuildId from whsWorkTableBuild
+                        where whsWorkTableBuild.WorkId == tLC944InboundTOReceiptLine.WorkId;
+                   
+                TLC944InboundTOReceiptWorkCompletionProcess::completeWork(whsWorkTableBuild.WorkBuildId);
+
+                select firstonly whsWorkTableTLC
+                    where whsWorkTableTLC.WorkId == tLC944InboundTOReceiptLine.WorkId;
+
+                if(whsWorkTableTLC.WorkStatus == WHSWorkStatus::Closed)
+                {
+                    select firstonly tlc944InboundTOReceiptHeaderUpdate
+                        where tlc944InboundTOReceiptHeaderUpdate.TransferId == tLC944InboundTOReceiptHeader.TransferId;
+
+                    ttsbegin;
+                    tlc944InboundTOReceiptHeaderUpdate.selectForUpdate(true);
+                    tlc944InboundTOReceiptHeaderUpdate.OrderStatus = TLCInboundTOOrderStatus::Completed;
+                    tlc944InboundTOReceiptHeaderUpdate.doUpdate();
+
+                    select firstonly whsWorkLineTLC
+                        where whsWorkLineTLC.WorkId == whsWorkTableTLC.WorkId
+                           && whsWorkLineTLC.WorkType  == WHSWorkType::Pick
+                           && whsWorkLineTLC.ItemId == tLC944InboundTOReceiptLine.ItemId;
+
+                    whsWorkLineTLC.selectForUpdate(true);
+
+                    if(pdsCatchWeightItemExists)
+                    {
+                        select sum(CWTagWeightCaptured),sum(CWQty) from tLC944InboundTOReceiptLineCW
+                                where tLC944InboundTOReceiptLineCW.TransferId == tLC944InboundTOReceiptLine.TransferId
+                                   && tLC944InboundTOReceiptLineCW.WorkId  == tLC944InboundTOReceiptLine.WorkId;
+
+                        if(tLC944InboundTOReceiptLine.CWUOM && whsWorkLineTLC.WorkType == WHSParameters::find().TLCWorkType)
+                        {
+                            whsWorkLineTLC.CapturedWeight = tLC944InboundTOReceiptLineCW.CWTagWeightCaptured;
+                        }
+                        if(tLC944InboundTOReceiptLine.CWUOM)
+                        {
+                            whsWorkLineTLC.adjustWorkLineQuantities(tLC944InboundTOReceiptLineCW.CWQty);
+                        }
+
+                        select firstonly whsCatchWeightTagUpdateLicense
+                                where whsCatchWeightTagUpdateLicense.TagNumber == tLC944InboundTOReceiptLine.CWTagNum
+                                   && whsCatchWeightTagUpdateLicense.ItemId    == tLC944InboundTOReceiptLine.ItemId;
+
+                        inventDimTLCUpdate = InventDim::find(whsCatchWeightTagUpdateLicense.InventDimId);
+
+                        if(inventDimTLCUpdate.LicensePlateId != whsWorkTableTLC.TargetLicensePlateId)
+                        {
+                            inventDimTLCUpdate.selectForUpdate(true);
+                            inventDimTLCUpdate.LicensePlateId = whsWorkTableTLC.TargetLicensePlateId;
+                            inventDimTLCUpdate.doUpdate();
+                        }
+                    }
+                    else
+                    {
+                        select sum(Qty) from tLC944InboundTOReceiptLineQty
+                                where tLC944InboundTOReceiptLineQty.TransferId == tLC944InboundTOReceiptLine.TransferId
+                                   && tLC944InboundTOReceiptLineQty.WorkId  == tLC944InboundTOReceiptLine.WorkId;
+
+                        whsWorkLineTLC.adjustWorkLineQuantities(tLC944InboundTOReceiptLineQty.Qty);
+                    }
+                    ttscommit;
+                }
+
+            }
+            catch (Exception::UpdateConflict)
+            {
+                error(strFmt("@TLC:TLC944InboundTOErrorSer",tLC944InboundTOReceiptLine.TransferId,tLC944InboundTOReceiptLine.WorkId,tLC944InboundTOReceiptLine.ItemId));
+                continue;
+            }
+            catch (Exception::Error)
+            {
+                error(strFmt("@TLC:TLC944InboundTOServiceErr",tLC944InboundTOReceiptLine.TransferId,tLC944InboundTOReceiptLine.WorkId,tLC944InboundTOReceiptLine.ItemId));
+                
+                select firstonly tlc944InboundTOReceiptHeaderError
+                    where tlc944InboundTOReceiptHeaderError.TransferId == tLC944InboundTOReceiptHeader.TransferId;
+                ttsbegin;
+                tlc944InboundTOReceiptHeaderError.selectForUpdate(true);
+                tlc944InboundTOReceiptHeaderError.OrderStatus = TLCInboundTOOrderStatus::Error;
+                tlc944InboundTOReceiptHeaderError.doUpdate();
+                ttscommit;
+                continue;
+            }
+            catch
+            {
+                // Catches all other exceptions
+                error(strFmt("@TLC:TLCExcepUnknownConflictTO",tLC944InboundTOReceiptLine.TransferId,tLC944InboundTOReceiptLine.WorkId,tLC944InboundTOReceiptLine.ItemId));
+                continue;
+            }
+        }
+
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

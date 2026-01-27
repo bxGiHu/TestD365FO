@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCFreeTextInvoiceController</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// The <c>SalesConfirmController</c> class is the helper class for the associated SRS Report.
+/// </summary>
+class TLCFreeTextInvoiceController extends FreeTextInvoiceController
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>construct</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// construct method
+    /// </summary>
+    /// <returns>TLCFreeTextInvoiceController</returns>
+    public static TLCFreeTextInvoiceController construct()
+    {
+        return new TLCFreeTextInvoiceController();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>main</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// main method
+    /// </summary>
+    /// <param name = "_args">_args</param>
+    public static void main(Args _args)
+    {
+        TLCFreeTextInvoiceController controller = new TLCFreeTextInvoiceController();
+        controller.parmArgs(_args);
+        controller.parmReportName(ssrsReportStr(TLCFreeTextInvoice, Report));
+        controller.parmShowDialog(false);
+        controller.startOperation();
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

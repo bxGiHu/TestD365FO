@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLC945TOWarehouseShippingAdviceController</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// TLC945TOWarehouseShippingAdviceController class to get the parameters
+/// </summary>
+public class TLC945TOWarehouseShippingAdviceController extends SysOperationServiceController
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>initializeQuery</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// initialize Query method
+    /// </summary>
+    /// <param name = "_query">To initialize query</param>
+    public void initializeQuery(Query _query)
+    {
+        
+
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>new</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// New method to initiate the new service class
+    /// </summary>
+    protected void new()
+    {
+        super(classStr(TLC945TOWarehouseShippingAdviceService), methodStr(TLC945TOWarehouseShippingAdviceService, processOperation), SysOperationExecutionMode::Synchronous);
+
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>construct</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Construct method to construct
+    /// </summary>
+    /// <param name = "_executionMode">providing the execution mode</param>
+    /// <returns>
+    /// Returns the TLC945TOWarehouseShippingAdviceController
+    /// </returns>
+    public static TLC945TOWarehouseShippingAdviceController construct(SysOperationExecutionMode _executionMode = SysOperationExecutionMode::Synchronous)
+    {
+        TLC945TOWarehouseShippingAdviceController controller;
+        controller = new TLC945TOWarehouseShippingAdviceController();
+        controller.parmExecutionMode(_executionMode);
+        controller.parmShowDialog(true);
+        return controller;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>main</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Contoller class main method
+    /// </summary>
+    /// <param name = "_args">Args from form</param>
+    public static void main(Args _args)
+    {
+        TLC945TOWarehouseShippingAdviceController   controller = new TLC945TOWarehouseShippingAdviceController();
+        TLC945TOWarehouseShippingAdviceContact      contract   = controller.getDataContractObject() as TLC945TOWarehouseShippingAdviceContact;
+        container                                   conRecIds;
+        int                                         i;
+        Object                                      callerObject;
+        //PurchId                                     purchId;
+        InventTransferId                            transferId;
+        QueryBuildDataSource                        qbds;
+        Query                                       query =new Query();
+
+        callerObject =  _args.caller();
+
+        // Get the container passed from the form
+        if (callerObject is FormRun)
+        {
+            conRecIds = str2con(_args.parm());
+
+        
+            qbds = query.addDataSource(tableNum(TLC945TOWarehouseShippingAdviceHeaderTable));
+            qbds.clearRanges();
+            qbds.addRange(fieldNum(TLC945TOWarehouseShippingAdviceHeaderTable, OrderStatus))
+            .value(int2str(enum2int(TLC944OrderStatus::Open)));
+           
+            for (i = 1; i <= conLen(conRecIds); i++)
+            {
+                //purchId = conPeek(conRecIds, i);
+                transferId = conPeek(conRecIds, i);
+
+                if (transferId)
+                {
+                    //qbds.addRange(fieldNum(TLC945TOWarehouseShippingAdviceHeaderTable, purchid)).value(SysQuery::value(conPeek(conRecIds, i)));
+                    qbds.addRange(fieldNum(TLC945TOWarehouseShippingAdviceHeaderTable, transferId)).value(SysQuery::value(conPeek(conRecIds, i)));
+                }
+            }
+        }
+
+        else
+        {
+            qbds = query.addDataSource(tableNum(TLC945TOWarehouseShippingAdviceHeaderTable));
+            qbds.addRange(fieldNum(TLC945TOWarehouseShippingAdviceHeaderTable, OrderStatus))
+                .value(int2str(enum2int(TLC944OrderStatus::Open)));
+        }
+       
+        controller.parmArgs(_args);
+        contract.parmQuery(query)  ;
+        controller.startOperation();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>defaultCaption</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Add caption to the dailog
+    /// </summary>
+    /// <returns>
+    /// Returns the caption
+    /// </returns>
+    public ClassDescription defaultCaption()
+    {
+        return "@TLC:TLC945TOShipWorkProcess";
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>prePromptModifyContract</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Pre prompt modify contract.
+    /// </summary>
+    public void prePromptModifyContract()
+    {
+       
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

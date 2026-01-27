@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCProdTable_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Extension of ProdTable for Flow of fields in ProdTable
+/// </summary>
+[ExtensionOf(tablestr(ProdTable))]
+Public final class TLCProdTable_Extension
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>initFromReqPo</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Extension method for initFromReqPo
+    /// </summary>
+    /// <param name = "_reqPO">buffer of reqpo table</param>
+    public void initFromReqPo(ReqPO       _reqPO)
+    {
+        next initFromReqPo(_reqPO);
+        this.TLCAnimalType      =   _reqPO.TLCAnimalType;
+        this.TLCBestProdDate    =   _reqPO.TLCBestProdDate;
+        this.TLCBrand           =   _reqPO.TLCBrand;
+        this.TLCCLVLPercentage  =   _reqPO.TLCCLVLPercentage;
+        this.TLCEarliestProdDate=   _reqPO.TLCEarliestProdDate;
+        this.TLCEquipmentInfo   =   _reqPO.TLCEquipmentInfo;
+        this.TLCGrade           =   _reqPO.TLCGrade;
+        this.TLCIsSeasoned      =   _reqPO.TLCIsSeasoned;
+        this.TLCLatestProdDate  =   _reqPO.TLCLatestProdDate;
+        this.TLCOutputType      =   _reqPO.TLCOutputType;
+        this.TLCPackSize        =   _reqPO.TLCPackSize;
+        this.TLCPackWeight      =   _reqPO.TLCPackWeight;
+        this.TLCPdsShelfLife    =   _reqPO.TLCPdsShelfLife;
+        this.TLCPiecesInPack    =   _reqPO.TLCPiecesInPack;
+        this.TLCPostProductionTime  =   _reqPO.TLCPostProductionTime;
+        this.TLCProdPoolId      =   _reqPO.TLCProdPoolId;
+        this.TLCProductCustomField5 =   _reqPO.TLCProductCustomField5;
+        this.TLCStandardQty     =   _reqPO.TLCStandardQty;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

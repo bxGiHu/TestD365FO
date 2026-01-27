@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCExportPalletTrackingController</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// controller class for TLCExportPalletTrackingService
+/// </summary>
+class TLCExportPalletTrackingController extends SysOperationServiceController
+{
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>new</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Executes and constructs the object for a class
+    /// </summary>
+    protected void new ()
+    {
+        super(classStr(TLCExportPalletTrackingService), methodStr(TLCExportPalletTrackingService, exportrecords), SysOperationExecutionMode::Synchronous);
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>defaultCaption</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// gets the caption
+    /// </summary>
+    /// <returns>caption of class</returns>
+    public ClassDescription defaultCaption()
+    {
+        return "@TLC:TLCExpPlltTrackTable";
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>construct</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// gets or sets the object
+    /// </summary>
+    /// <param name = "_executionMode">synch</param>
+    /// <returns>object</returns>
+    public static TLCExportPalletTrackingController construct(SysOperationExecutionMode _executionMode = SysOperationExecutionMode::Synchronous)
+    {
+        TLCExportPalletTrackingController controller;
+        controller = new TLCExportPalletTrackingController();
+        controller.parmExecutionMode(_executionMode);
+        controller.parmShowDialog(true); 
+        controller.parmShowProgressForm(false);
+        return controller;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>main</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Main method of controller
+    /// </summary>
+    /// <param name = "_args">gets args</param>
+    public static void main(Args _args)
+    {
+        TLCExportPalletTrackingController controller;
+        controller = TLCExportPalletTrackingController::construct();
+        controller.parmArgs(_args);
+        controller.startOperation();
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

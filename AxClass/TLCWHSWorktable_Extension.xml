@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>tlcWHSWorktable_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Extension class for the WHSWorkTable
+/// </summary>
+[ExtensionOf(tableStr(WHSWorkTable))]
+internal final class TLCWHSWorktable_Extension
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>tlcnumberOfOpenWorkLines</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Returns the number of open work lines.
+    /// </summary>
+    /// <returns>The number of open work lines.</returns>
+    [Hookable(false)]
+    internal final int64 tlcnumberOfOpenWorkLines()
+    {
+        WHSWorkLine openWorkLines;
+
+        if (this.WorkId)
+        {
+            select count(RecId) from openWorkLines
+                where openWorkLines.WorkId == this.WorkId
+                    && openWorkLines.WorkStatus == WHSWorkStatus::Open;
+        }
+
+        return openWorkLines.RecId;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcRetrieveWorkPutFlow</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Retrieves work put flow based on work line.
+    /// </summary>
+    /// <param name = "_workLine">Work line.</param>
+    /// <returns>Work put flow.</returns>
+    [Hookable(false)]
+    internal static WHSWorkPutFlow tlcRetrieveWorkPutFlow(WHSWorkLine _workLine)
+    {
+        WHSWorkLine prevOppositeWorkLine = WHSWorkLine::getPrevOppositeWorkLine(_workLine.WorkId, _workLine.LineNum, _workLine.WorkType);
+            
+        return prevOppositeWorkLine.InventQtyWork > _workLine.InventQtyWork ? WHSWorkPutFlow::SplitQuantity : WHSWorkPutFlow::MoveAll;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

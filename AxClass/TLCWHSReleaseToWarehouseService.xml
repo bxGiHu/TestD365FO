@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCWHSReleaseToWarehouseService</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// The class is used to release to warehouse service
+/// </summary>
+public class TLCWHSReleaseToWarehouseService extends SysOperationServiceBase
+{
+    
+    WHSReleaseLoadToWarehouseContract dataContract;
+    WHSReleaseLoadToWarehouseController controller;
+  
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>processOperation</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// method to  processOperation
+    /// </summary>
+    /// <param name = "_dataContract">_dataContract</param>
+    public void processOperation(TLCWHSReleaseToWarehouseContract _dataContract)
+    {
+        WHSLoadLine     loadLine;
+        WHSLoadTable    loadTable;
+        WHSWorkLine     workLine;
+        SalesTable      salesTable;
+        CustTable       custTable;
+
+        Query query = new Query(SysOperationHelper::base64Decode(_dataContract.parmQuery()));
+
+        QueryRun queryRun = new QueryRun(query);
+        
+        while (queryRun.next())
+        {
+            
+            loadLine   = queryRun.get(tablenum(WHSLoadLine));
+            loadTable  = queryRun.get(tablenum(WHSLoadTable));
+
+            select count(InventQtyWork) from workLine
+            where workLine.LoadLineRefRecId == loadLine.RecId
+               && workLine.WorkStatus != WHSWorkStatus::Cancelled;
+
+            if (!workLine.InventQtyWork)
+            {
+                if (_dataContract.parmCustAccount())
+                {
+                    select firstonly RecId from custTable
+                        join salesTable
+                        where custTable.AccountNum == salesTable.CustAccount &&
+                        custTable.CustClassificationId == _dataContract.parmCustAccount() &&
+                        loadLine.OrderNum == salesTable.SalesId &&
+                        loadLine.InventTransType == InventTransType::Sales;
+
+                    if (custTable.RecId)
+                    {
+                        this.processRun(loadTable, loadLine);
+                    }
+                }
+
+                this.processRun(loadTable, loadLine);
+                
+            }
+               
+        }
+        
+    
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>processRun</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// To process SysOperationServiceController
+    /// </summary>
+    /// <param name = "_loadTable">_loadTable</param>
+    /// <param name = "_loadLine">_loadLine</param>
+    public void processRun(WHSLoadTable _loadTable, WHSLoadLine _loadLine)
+    {
+        str errorMessage;
+        SysInfoLogStr   allMessages;
+        int startingLineNumber = infologLine();
+        SysDictClass objBatchSchedule;
+
+        objBatchSchedule = new sysDictClass(classNum(WHSReleaseLoadToWarehouseController));
+        if (objBatchSchedule.isExtending(classNum(SysOperationServiceController)))
+        {
+            controller = objBatchSchedule.makeObject();
+
+            controller = new WHSReleaseLoadToWarehouseController(
+                    classStr(WHSReleaseLoadToWarehouseService),
+                    methodStr(WHSReleaseLoadToWarehouseService, releaseLoads)
+                            );
+            CodeAccessPermission::revertAssert();
+
+            dataContract = controller.getDataContractObject();
+            controller.parmExecutionMode(SysOperationExecutionMode::Synchronous);
+            dataContract.initialize();
+            dataContract.setLoadIdRange(_loadTable.LoadId);
+            controller.parmShowDialog(false);
+            try
+            {
+                if (controller != null)
+                {
+                    controller.startOperation();
+                    allMessages = this.logMessages(_loadTable.LoadId, _loadLine.OrderNum, _loadLine.ItemId, startingLineNumber, _loadTable.RecId);
+            
+                    if (allMessages)
+                    {
+                        this.insertErrorLog(_loadTable.LoadId, _loadLine.OrderNum, _loadLine.ItemId, allMessages);
+                        
+                    }
+                }
+            }
+            
+            catch (Exception::Error)
+            {
+                errorMessage = infolog.text();
+
+                if (!errorMessage)
+                {
+                    errorMessage = strFmt(literalStr("@TLC:TLCErrorReleasingLoad"), _loadTable.LoadId);
+                }
+
+                this.insertErrorLog(_loadTable.LoadId, _loadLine.OrderNum, _loadLine.ItemId, errorMessage);
+                
+            }
+            catch (Exception::Warning)
+            {
+                errorMessage = infolog.text();
+
+                if (!errorMessage)
+                {
+                    errorMessage = strFmt(literalStr("@TLC:TLCWarningReleasingLoad"), _loadTable.LoadId);
+                }
+
+                this.insertErrorLog(_loadTable.LoadId, _loadLine.OrderNum, _loadLine.ItemId, errorMessage);
+              
+            }
+            catch (Exception::CLRError)
+            {
+                System.Exception ex = CLRInterop::getLastException();
+                errorMessage = ex ? ex.ToString() : infolog.text();
+
+                if (!errorMessage)
+                {
+                    errorMessage = strFmt(literalStr("@TLC:TLCUnknownCLRErrorReleasingLoad"), _loadTable.LoadId);
+                }
+
+                this.insertErrorLog(_loadTable.LoadId, _loadLine.OrderNum, _loadLine.ItemId, errorMessage);
+               
+            }
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>insertErrorLog</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Inserts or updates log record
+    /// </summary>
+    /// <param name = "_loadId">_loadId</param>
+    /// <param name = "_salesId">_salesId</param>
+    /// <param name = "_itemid">_itemid</param>
+    /// <param name = "_errorText">_errorText</param>
+    private void insertErrorLog(str _loadId, SalesId _salesId, Itemid _itemid, str _errorText)
+    {
+        TLCReleaseToWarehouseErrorLog errorLog;
+
+        ttsbegin;
+
+        select firstonly forupdate errorLog
+        where errorLog.LoadId   == _loadId &&
+              errorLog.OrderNum == _salesId &&
+              errorLog.ItemId   == _itemid;
+
+        if (errorLog.RecId)
+        {
+            // Append new error messages with comma
+            errorLog.Notes = strFmt('%1, %2', errorLog.Notes, _errorText);
+            errorLog.update();
+        }
+        else
+        {
+            errorLog.LoadId   = _loadId;
+            errorLog.OrderNum = _salesId;
+            errorLog.ItemId   = _itemid;
+            errorLog.Notes    = _errorText;
+            errorLog.insert();
+        }
+
+        ttscommit;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>logMessages</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// complete log method
+    /// </summary>
+    /// <param name = "_loadId">_loadId</param>
+    /// <param name = "_salesId">_salesId</param>
+    /// <param name = "_itemid">_itemid</param>
+    /// <param name = "_sinceLineNum">_sinceLineNum</param>
+    /// <param name = "_logRecId">_logRecId</param>
+    /// <returns>SysInfoLogStr</returns>
+    public SysInfoLogStr logMessages(str _loadId, SalesId _salesId, Itemid _itemid, int _sinceLineNum, RefRecId _logRecId)
+    {
+        int             i;
+        int             curLineNum;
+        int             lastLineNum;
+        SysInfoLogStr   message;
+        Exception       exception;
+        SysInfoLogStr   allMessagesLocal;
+        Str1260         msg;
+        lastLineNum = infologLine();
+
+        for (i = 1; i <= lastLineNum - _sinceLineNum; i++)
+        {
+            curLineNum = _sinceLineNum + i;
+
+            message = SysInfologMessageStruct::construct(infolog.text(curLineNum)).message();
+            exception = infolog.level(curLineNum);
+
+            switch (exception)
+            {
+                case Exception::Error:
+                    msg = 'Error: ' + message+ '\n';
+                    //this.insertErrorLog(_loadId, _salesId, _itemid, msg);
+                    break;
+                default:
+            }
+            allMessagesLocal += msg;
+        }
+        return allMessagesLocal;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

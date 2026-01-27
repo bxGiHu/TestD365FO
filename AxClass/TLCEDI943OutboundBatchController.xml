@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCEDI943OutboundBatchController</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// This TLCEDI943OutboundBatchController uses to process EDI 943 Outbound Batch
+/// </summary>
+class TLCEDI943OutboundBatchController extends SysOperationServiceController
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>new</Name>
+				<Source><![CDATA[
+    public void new()
+    {
+        super(classStr(TLCEDI943OutboundBatchService), methodStr(TLCEDI943OutboundBatchService,process), SysOperationExecutionMode::Asynchronous);
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>main</Name>
+				<Source><![CDATA[
+    public static void main(Args _args)
+    {
+        TLCEDI943OutboundBatchController controller = new TLCEDI943OutboundBatchController();
+        controller.parmDialogCaption("@TLC:TLC943OutboundCaption");
+        controller.startOperation();
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

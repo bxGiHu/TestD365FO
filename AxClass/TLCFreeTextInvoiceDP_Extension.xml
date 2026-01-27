@@ -1,0 +1,396 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCFreeTextInvoiceDP_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// The class is an extension of FreeTextInvoiceDP for custom report
+/// </summary>
+[ExtensionOf(classStr(FreeTextInvoiceDP))]
+final class TLCFreeTextInvoiceDP_Extension
+{
+    public TLCFreeTextMarkupTransTmp  salesMarkupTransTmp;
+    #ISOCountryRegionCodes
+    #EECountryRegionCodes
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>getTLCSalesMarkupTransTmp</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Gets data from the <c>TLCFreeTextMarkupTransTmp</c> table.
+    /// </summary>
+    /// <returns>
+    /// The data from the <c>TLCFreeTextMarkupTransTmp</c> table.
+    /// </returns>
+    [SRSReportDataSetAttribute(tableStr(TLCFreeTextMarkupTransTmp))]
+    public TLCFreeTextMarkupTransTmp getTLCSalesMarkupTransTmp()
+    {
+        select salesMarkupTransTmp where salesMarkupTransTmp.CreatedTransactionId == this.parmCreatedTransactionId();
+        return salesMarkupTransTmp;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>getPayReference</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// gets payment reference
+    /// </summary>
+    /// <param name = "_custInvoiceJour">_custInvoiceJour</param>
+    /// <returns>PaymReference</returns>
+    public PaymReference getPayReference(CustInvoiceJour _custInvoiceJour)
+    {
+        Str1260 paymReference;
+        CustTrans custTrans;
+        ModuleCustVend module;
+        TableId sourceTableId;        
+        boolean isFirst = true;        
+        CustVendTrans custVendTrans = CustVendTrans::getEmptyTableBuffer(ModuleCustVend::Cust);
+        SettlementView settlementView;        
+        SettlementViewNodeTmp nodeQueue;
+        
+        select firstonly custTrans
+            where custTrans.Invoice      == _custInvoiceJour.InvoiceId &&
+            custTrans.AccountNum         == _custInvoiceJour.InvoiceAccount &&
+            custTrans.TransDate          == _custInvoiceJour.InvoiceDate &&
+            custTrans.Voucher            == _custInvoiceJour.LedgerVoucher;
+
+        sourceTableId         = tableNum(CustTrans);           
+        nodeQueue.Node        = custTrans.RecId;
+        nodeQueue.LegalEntity = custTrans.DataAreaId;
+        nodeQueue.Depth       = 0;
+        nodeQueue.insert();
+
+        if(custTrans)
+        {
+            select nodeQueue;
+
+            this.findRelatedTransactions(nodeQueue);
+
+            insert_recordset settlementView
+            (Module,
+            RefRecId,
+            RefTableId,
+            AccountNum,
+            Voucher,
+            VoucherDataAreaId,
+            TransDate,
+            SettleDate,
+            DocumentAmount,
+            DocumentSettleAmount,
+            SettleAmountCur,
+            SettleAmountMST,
+            ReportingCurrencyAmount,
+            CurrencyCode,
+            TransactionType,
+            PaymReference,
+            ExchAdjustment,
+            Invoice)
+            select
+            module,
+            RecId,
+            sourceTableId,
+            AccountNum,
+            Voucher,
+            DataAreaId,
+            TransDate,
+            LastSettleDate,
+            AmountCur,
+            SettleAmountCur,
+            SettleAmountCur,
+            SettleAmountMST,
+            SettleAmountReporting,
+            CurrencyCode,
+            TransType,
+            PaymReference,
+            ExchAdjustment,
+            Invoice
+            from custVendTrans
+            exists join nodeQueue
+                where custVendTrans.RecId == nodeQueue.Node;
+
+            paymReference = '';
+
+            while select settlementView
+            where settlementView.TransactionType == LedgerTransType::Payment &&
+                settlementView.PaymReference != ''
+            {
+                if (isFirst)
+                {
+                    isFirst = false;
+                }
+                else
+                {
+                    paymReference += ', ';
+                }
+
+                paymReference += settlementView.PaymReference;
+            }        
+        }            
+        
+        return paymReference;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>findRelatedTransactions</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Searches related transactions as a breadth-first search tree. Only the current set of leaf nodes
+    /// of the provided set are searched; all other records are transferred to the new set without modification.
+    /// </summary>
+    /// <param name = "_nodeQueue">The set of record references to search.</param>  
+    /// <returns>The set of searched records.</returns>
+    private SettlementViewNodeTmp findRelatedTransactions(SettlementViewNodeTmp _nodeQueue)
+    {
+        SettlementViewNodeTmp processedItems; // A record of items which have been processed.
+        SettlementViewNodeTmp settlementNodes; // A compilation of the final set of transactions records.
+
+        select maxof(Depth) from _nodeQueue;
+        Counter depth = _nodeQueue.Depth;
+
+        if (depth != 0)
+        {
+            // Insert items from any previous search runs.
+            insert_recordset settlementNodes
+                (Node, Depth, LegalEntity)
+                select Node, depth, LegalEntity from _nodeQueue
+                    where _nodeQueue.Depth < depth;
+        }
+
+        select count(RecId) from _nodeQueue where _nodeQueue.Depth == depth;
+
+        while (_nodeQueue.RecId != 0)
+        {
+            // Record items at the current depth
+            insert_recordset settlementNodes
+                (Node, Depth, LegalEntity)
+                select Node, depth, LegalEntity from _nodeQueue
+                    where _nodeQueue.Depth == depth
+                    notexists join settlementNodes
+                        where settlementNodes.Node == _nodeQueue.Node;
+
+            // Mark items at the current depth as processed
+            insert_recordset processedItems
+                (Node)
+                select Node from _nodeQueue
+                    where _nodeQueue.Depth == depth;
+
+            // If the search is restricted to original document, never search on leaf nodes.
+            if (depth > 0 )
+            {
+                break;
+            }
+
+            this.findRelatedTransFromSettlementSetBased(_nodeQueue, processedItems, depth);
+            depth++;
+
+            select count(RecId) from _nodeQueue where _nodeQueue.Depth == depth;
+        }
+
+        return settlementNodes;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>findRelatedTransFromSettlementSetBased</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Discovers related transactions based on settlement records.
+    /// </summary>
+    /// <param name = "_nodeQueue">The set of transactions in queue.</param>
+    /// <param name = "_processedItems">The set of items processed.</param>
+    /// <param name = "_depth">The processing level.</param>
+    private void findRelatedTransFromSettlementSetBased(
+        SettlementViewNodeTmp _nodeQueue,
+        SettlementViewNodeTmp _processedItems,
+        Counter _depth)
+    {
+        Counter nextLevel = _depth + 1;
+        SettlementViewNodeTmp candidateNodes;
+        CustVendSettlement custVendSettlement = CustVendSettlement::getEmptyTableBuffer(ModuleCustVend::Cust);
+
+        // Discover offset records from the transaction record.
+        insert_recordset candidateNodes
+            (Node, Depth, LegalEntity)
+            select OffsetRecid, nextLevel, OffsetCompany from custVendSettlement
+                group by OffsetRecid, OffsetCompany
+                exists join _nodeQueue
+                    where custVendSettlement.OffsetRecid != 0
+                        && custVendSettlement.TransRecId == _nodeQueue.Node
+                        && _nodeQueue.Depth == _depth
+                notexists join _processedItems
+                    where custVendSettlement.OffsetRecid == _processedItems.Node;
+
+        // Discover transactions from their offset record.
+        // This is necessary in cases such as foreign currency revaluation where there may be N offset transactions
+        // referencing a single originating transaction.
+        insert_recordset candidateNodes
+            (Node, Depth, LegalEntity)
+            select TransRecId, nextLevel, TransCompany from custVendSettlement
+                group by TransRecId, TransCompany
+                exists join _nodeQueue
+                    where custVendSettlement.OffsetRecId == _nodeQueue.Node
+                        && _nodeQueue.Depth == _depth
+                notexists join _processedItems
+                    where custVendSettlement.TransRecId == _processedItems.Node
+                notexists join candidateNodes
+                    where custVendSettlement.TransRecId == candidateNodes.Node;
+
+        this.transferDistinctNodes(candidateNodes, _nodeQueue);
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>transferDistinctNodes</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Transfers the set of new, distinct nodes from an origin table to a target table, removing duplicate rows.
+    /// </summary>
+    /// <param name = "_fromNodes">The origin table.</param>
+    /// <param name = "_toNodes">The target table.</param>
+    /// <remarks>
+    /// The originating table may have duplicate rows.
+    /// The originating table is responsible for excluding null (zero) nodes before transfer.
+    /// </remarks>
+    private void transferDistinctNodes(SettlementViewNodeTmp _fromNodes, SettlementViewNodeTmp _toNodes)
+    {
+        insert_recordset _toNodes
+            (Node, Depth, LegalEntity)
+            select Node, Depth, LegalEntity from _fromNodes
+                group by Node, Depth, LegalEntity
+                notexists join _toNodes
+                    where _fromNodes.Node == _toNodes.Node;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>populateFreeTextInvoiceHeaderFooterTmp</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Populates the invoice header information into the <c>FreeTextInvoiceHeaderFooterTmp</c> table buffer.
+    /// </summary>
+    /// <param name="_custInvoiceJour">
+    /// The <c>CustInvoiceJour</c> record that has the invoice header information.
+    /// </param>
+    /// <param name="_companyInfo">
+    /// The <c>CompanyInfo</c> record that has the company information.
+    /// </param>
+    protected void populateFreeTextInvoiceHeaderFooterTmp(CustInvoiceJour _custInvoiceJour, CompanyInfo _companyInfo)
+    {
+        Map headerCharges = new Map(Types::String, Types::Real);
+        Map lineCharges   = new Map(Types::String, Types::Real);
+        Map markupTxtMap  = new Map(Types::String, Types::String);        
+        Set markupCodes   = new Set(Types::String);
+        CustInvoiceTrans  custInvoiceTrans;
+        MarkupTrans       markupHeader, markupLine;
+        MarkupCode        markupCodeLocal;
+        AmountCur         totalAmount;
+
+        next populateFreeTextInvoiceHeaderFooterTmp(_custInvoiceJour, _companyInfo);
+        
+        freeTextInvoiceHeaderFooterTmp.TLCBillTo                = _custInvoiceJour.InvoicingName;
+        freeTextInvoiceHeaderFooterTmp.TLCBillToAddress         = cachedInvoicingAddress;
+        freeTextInvoiceHeaderFooterTmp.TLCFixedDueDate          = _custInvoiceJour.DueDate;
+        freeTextInvoiceHeaderFooterTmp.TLCCurrencyCode          = _custInvoiceJour.CurrencyCode;
+        freeTextInvoiceHeaderFooterTmp.TLCOrderAccount          = _custInvoiceJour.OrderAccount;
+        freeTextInvoiceHeaderFooterTmp.TLCPaymentReference         = this.getPayReference(_custInvoiceJour);
+        
+
+        if(isInvoiceCreditNote)
+        {
+            freeTextInvoiceHeaderFooterTmp.TLCFormLetterRemarksTxt  = FormLetterRemarks::find(_custInvoiceJour.LanguageId, FormTextType::CustCreditNote).Txt;
+        }
+        else
+        {
+            freeTextInvoiceHeaderFooterTmp.TLCFormLetterRemarksTxt  = FormLetterRemarks::find(_custInvoiceJour.LanguageId, FormTextType::CustInvoice).Txt;
+        }
+        salesMarkupTransTmp.clear();
+
+        while select markupHeader
+        where markupHeader.TransTableId == tableNum(CustInvoiceJour) &&
+          markupHeader.TransRecId   == _custInvoiceJour.RecId
+        {
+            markupCodeLocal = markupHeader.MarkupCode;
+            totalAmount     = headerCharges.exists(markupCodeLocal) ? headerCharges.lookup(markupCodeLocal) : 0;
+            totalAmount    += markupHeader.CalculatedAmount;
+            headerCharges.insert(markupCodeLocal, totalAmount);
+
+            if (!markupTxtMap.exists(markupCodeLocal) && markupHeader.Txt)
+            {
+                markupTxtMap.insert(markupCodeLocal, markupHeader.Txt);
+            }
+            markupCodes.add(markupCodeLocal);
+        }
+
+        // Process line-level markups for all CustInvoiceTrans lines
+        while select custInvoiceTrans
+        where custInvoiceTrans.SalesId == _custInvoiceJour.SalesId &&
+          custInvoiceTrans.InvoiceId == _custInvoiceJour.InvoiceId
+        {
+            while select markupLine
+            where markupLine.TransTableId == tableNum(CustInvoiceTrans) &&
+              markupLine.TransRecId   == custInvoiceTrans.RecId
+            {
+                markupCodeLocal = markupLine.MarkupCode;
+                totalAmount     = lineCharges.exists(markupCodeLocal) ? lineCharges.lookup(markupCodeLocal) : 0;
+                totalAmount    += markupLine.CalculatedAmount;
+                lineCharges.insert(markupCodeLocal, totalAmount);
+
+                if (!markupTxtMap.exists(markupCodeLocal) && markupLine.Txt)
+                {
+                    markupTxtMap.insert(markupCodeLocal, markupLine.Txt);
+                }
+                markupCodes.add(markupCodeLocal);
+            }
+            salesMarkupTransTmp.SalesTaxAmount  += custInvoiceTrans.TotalTax;
+        }
+
+        // Union of all markup codes and insert combined result
+        SetEnumerator setEnum = markupCodes.getEnumerator();
+        
+        if (!setEnum.moveNext())
+        {
+            salesMarkupTransTmp.JournalRecId = _custInvoiceJour.RecId;
+            salesMarkupTransTmp.insert();
+        }
+        else
+        {
+            setEnum = markupCodes.getEnumerator();
+            while (setEnum.moveNext())
+            {
+                markupCodeLocal = setEnum.current();
+                totalAmount     = 0;
+
+                if (headerCharges.exists(markupCodeLocal))
+                {
+                    totalAmount += headerCharges.lookup(markupCodeLocal);
+                }
+
+                if (lineCharges.exists(markupCodeLocal))
+                {
+                    totalAmount += lineCharges.lookup(markupCodeLocal);
+                }
+
+                salesMarkupTransTmp.MarkupCode   = markupCodeLocal;
+                salesMarkupTransTmp.Txt          = markupTxtMap.exists(markupCodeLocal) ? markupTxtMap.lookup(markupCodeLocal) : '';
+                salesMarkupTransTmp.Value        = totalAmount;
+                salesMarkupTransTmp.JournalRecId = _custInvoiceJour.RecId;
+                salesMarkupTransTmp.insert();
+            }
+        }
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

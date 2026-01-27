@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCInventItemDetailsContract</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// The class TLCInventItemDetailsContract is used to process contracts
+/// </summary>
+[DataContractAttribute]
+class TLCInventItemDetailsContract
+{
+    InventTable inventTable;
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>parmInventTable</Name>
+				<Source><![CDATA[
+    [DataMemberAttribute("InventTable")]
+    public InventTable parmInventTable(InventTable _inventTable = inventTable)
+    {
+        inventTable = _inventTable;
+        return inventTable;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

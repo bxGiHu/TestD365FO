@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCInboundSalesOrderShipments945Controller</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// This class is used for the 945 SO Inbound batch job.
+/// </summary>
+internal final class TLCInboundSalesOrderShipments945Controller extends SysOperationServiceController
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>new</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// This method is used for the 945 SO Inbound batch job.
+    /// </summary>
+    protected void new()
+    {
+        super(classStr(TLCInboundSalesOrderShipments945Service), methodStr(TLCInboundSalesOrderShipments945Service, processOperation), SysOperationExecutionMode::Synchronous);
+
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>construct</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// This method is used for the 945 SO Inbound batch job.
+    /// </summary>
+    /// <param name = "_executionMode">ExecutionMode</param>
+    /// <returns>TLCInboundSalesOrderShipments945Controller</returns>
+    public static TLCInboundSalesOrderShipments945Controller construct(SysOperationExecutionMode _executionMode = SysOperationExecutionMode::Synchronous)
+    {
+        TLCInboundSalesOrderShipments945Controller controller;
+        controller = new TLCInboundSalesOrderShipments945Controller();
+        controller.parmExecutionMode(_executionMode);
+        return controller;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>main</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// This method is used for the 945 SO Inbound batch job.
+    /// </summary>
+    /// <param name = "_args">Args</param>
+    public static void main(Args _args)
+    {
+        TLCInboundSalesOrderShipments945Controller controller;
+        controller = new TLCInboundSalesOrderShipments945Controller();
+        controller.parmShowDialog(true);
+        controller.parmArgs(_args);
+        controller.startOperation();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>defaultCaption</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// This method is used for the 945 SO Inbound batch job.
+    /// </summary>
+    /// <returns>Caption</returns>
+    public ClassDescription defaultCaption()
+    {
+        return "@TLC:TLC945InboundSO";
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

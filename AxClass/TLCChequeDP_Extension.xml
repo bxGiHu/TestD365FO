@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCChequeDP_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+[ExtensionOf(classstr(ChequeDP))]
+Public final class TLCChequeDP_Extension
+{
+    public Counter totalInvlines = 0; 
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>populateChequeTmp</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Populates the <c>ChequeTmp</c> buffer in preparation for insert.
+    /// </summary>
+    protected void populateChequeTmp()
+    {
+       
+        next populateChequeTmp(); // populates the chequetmp 
+        //chequeTmp.Amount                    = strReplace(tmpChequePrintout.AmountTxt,"$","");
+        chequeTmp.Amount                    = strReplace(tmpChequePrintout.AmountTxt,"*","");
+        chequeTmp.AmountInWords             = strReplace(tmpChequePrintout.Numerals2Letter,"*","");
+        totalInvlines                       = BankChequePaymTrans::getInvoiceCount(chequeTmp.ChequeNum,chequeTmp.AccountId);
+        if(totalInvlines >=9)
+        {
+            chequeTmp.TLCAdvicePrint            = 1;
+            //chequeTmp.TLCComment                ='\nPlease find the attachment';
+            chequeTmp.TLCComment                ='\nCONTINUED ON REMITTANCE';
+        }
+        else
+        {
+            chequeTmp.TLCAdvicePrint            = 0;
+            chequeTmp.TLCComment                ='';
+        }
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

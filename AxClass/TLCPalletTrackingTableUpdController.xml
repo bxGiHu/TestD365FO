@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCPalletTrackingTableUpdController</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Controller class for TLCPalletTrackingTableUpdService
+/// </summary>
+class TLCPalletTrackingTableUpdController extends SysOperationServiceController
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>new</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Intializes the class TLCPalletTrackingTableUpdController
+    /// </summary>
+    protected void new()
+    {
+        super(classStr(TLCPalletTrackingTableUpdService), methodStr(TLCPalletTrackingTableUpdService, processRecords), SysOperationExecutionMode::Synchronous);
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>defaultCaption</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// caption for batch job
+    /// </summary> 
+    /// <returns>caption</returns>
+    public ClassDescription defaultCaption()
+    {
+        return "@TLC:TLCPltTrackUpd";
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>construct</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// constructs the batch job
+    /// </summary>
+    /// <param name = "_executionMode">synchronous</param>
+    /// <returns>TLCPalletTrackingTableUpdController</returns>
+    public static TLCPalletTrackingTableUpdController construct(SysOperationExecutionMode _executionMode = SysOperationExecutionMode::Synchronous)
+    {
+        TLCPalletTrackingTableUpdController controller;
+        controller = new TLCPalletTrackingTableUpdController();
+        controller.parmExecutionMode(_executionMode);
+        return controller;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>main</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// main classs of TLCPalletTrackingTableUpdController
+    /// </summary>
+    /// <param name = "_args">args of class</param>
+    public static void main(Args _args)
+    {
+        TLCPalletTrackingTableUpdController controller;
+        controller = TLCPalletTrackingTableUpdController::construct();
+        controller.parmArgs(_args);
+        controller.startOperation();
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLC944InboundPOReceiptProcessController</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// TLC944InboundPOReceiptProcessController class to get the parameters
+/// </summary>
+public class TLC944InboundPOReceiptProcessController extends SysOperationServiceController
+{
+  
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>initializeQuery</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// initialize Query method
+    /// </summary>
+    /// <param name = "_query">To initialize query</param>
+    public void initializeQuery(Query _query)
+    {
+      //  super.initializeQuery(_query);
+
+        // Get DS
+        //QueryBuildDataSource qbds = _query.dataSourceTable(tableNum(TLC_944InboundPOReceiptHeaderEntityTable));
+
+        // Example: Add multiple ranges
+        //QueryBuildRange qbrCust = qbds.addRange(fieldNum(TLC_944InboundPOReceiptHeaderEntityTable, PurchId));
+        //qbrCust.value(SysQuery::value("PO0000001"));
+
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>new</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// New method to initiate the new service class
+    /// </summary>
+    protected void new()
+    {
+        super(classStr(TLC944InboundPOReceiptProcessService), methodStr(TLC944InboundPOReceiptProcessService, processOperation), SysOperationExecutionMode::Synchronous);
+
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>construct</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Construct method to construct
+    /// </summary>
+    /// <param name = "_executionMode">providing the execution mode</param>
+    /// <returns>
+    /// Returns the TLC944InboundPOReceiptProcessController
+    /// </returns>
+    public static TLC944InboundPOReceiptProcessController construct(SysOperationExecutionMode _executionMode = SysOperationExecutionMode::Synchronous)
+    {
+        TLC944InboundPOReceiptProcessController controller;
+        controller = new TLC944InboundPOReceiptProcessController();
+        controller.parmExecutionMode(_executionMode);
+        controller.parmShowDialog(true);
+        return controller;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>main</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Contoller class main method
+    /// </summary>
+    /// <param name = "_args">Args from form</param>
+    public static void main(Args _args)
+    {
+        TLC944InboundPOReceiptProcessController controller = new TLC944InboundPOReceiptProcessController();
+        TLC944InboundPOReceiptProcessContact   contract   = controller.getDataContractObject() as TLC944InboundPOReceiptProcessContact;
+     //   controller = new TLC944InboundPOReceiptProcessController();
+        container conRecIds;
+        int       i;
+        Object callerObject;
+        PurchId purchId;
+        QueryBuildDataSource qbds;
+        Query                query =new Query()   ;
+        callerObject =  _args.caller();
+        // Get the container passed from the form
+        if (callerObject is FormRun)
+        {
+            conRecIds = str2con(_args.parm());
+
+        
+            qbds = query.addDataSource(tableNum(TLC_944InboundPOReceiptHeaderEntityTable));
+            qbds.clearRanges();
+            qbds.addRange(fieldNum(TLC_944InboundPOReceiptHeaderEntityTable, OrderStatus))
+            .value(int2str(enum2int(TLC944OrderStatus::Open)));
+           
+            for (i = 1; i <= conLen(conRecIds); i++)
+            {
+                purchId = conPeek(conRecIds, i);
+                if (purchId)
+                {
+                    qbds.addRange(fieldNum(TLC_944InboundPOReceiptHeaderEntityTable, purchid)).value(SysQuery::value(conPeek(conRecIds, i)));
+                }
+            }
+        }
+
+        else 
+        {
+            qbds = query.addDataSource(tableNum(TLC_944InboundPOReceiptHeaderEntityTable));
+            qbds.addRange(fieldNum(TLC_944InboundPOReceiptHeaderEntityTable, OrderStatus))
+                .value(int2str(enum2int(TLC944OrderStatus::Open)));
+        }
+       
+        controller.parmArgs(_args);
+        contract.parmQuery(query)  ;
+        controller.startOperation();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>defaultCaption</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Add caption to the dailog
+    /// </summary>
+    /// <returns>
+    /// Returns the caption
+    /// </returns>
+    public ClassDescription defaultCaption()
+    {
+        return "@TLC:TLC944InboundPOProcess";
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>prePromptModifyContract</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Pre prompt modify contract.
+    /// </summary>
+    public void prePromptModifyContract()
+    {
+        ///QueryRun queryRun;
+
+      /*  queryRun = new QueryRun(this.parmQuery());
+    
+        // Show Query Dialog
+        if (queryRun.prompt())
+        {
+            this.parmQuery(queryRun.query());
+        }
+        else
+        {
+            // User canceled
+            throw error("Operation canceled.");
+        } */
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

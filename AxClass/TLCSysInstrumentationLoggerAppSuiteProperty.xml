@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>tlcSysInstrumentationLoggerAppSuiteProperty</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// TLCSysInstrumentationLoggerAppSuiteProperty
+/// </summary>
+internal final class TLCSysInstrumentationLoggerAppSuiteProperty
+{
+
+    internal str name;
+    internal str value;
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>new</Name>
+				<Source><![CDATA[
+    private void new()
+    {
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>newProperty</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// TLCSysInstrumentationLoggerAppSuiteProperty
+    /// </summary>
+    /// <param name = "_name">Name </param>
+    /// <param name = "_value">Value</param>
+    /// <returns>property</returns>
+    internal static TLCSysInstrumentationLoggerAppSuiteProperty newProperty(str _name, str _value)
+    {
+        TLCSysInstrumentationLoggerAppSuiteProperty property = new TLCSysInstrumentationLoggerAppSuiteProperty();
+
+        property.name = _name;
+        property.value = _value;
+
+        return property;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

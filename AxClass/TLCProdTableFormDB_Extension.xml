@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCProdTableFormDB_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// The class is extension of ProdTable table
+/// </summary>
+[ExtensionOf(tableStr(ProdTable))]
+final class TLCProdTableFormDB_Extension
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>setGanttColor</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// set the default color from released product
+    /// </summary>
+    public void setGanttColor()
+    {
+        next setGanttColor();
+
+        this.GanttColorId  = InventTable::find(this.ItemId).TLCGanttColorId;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

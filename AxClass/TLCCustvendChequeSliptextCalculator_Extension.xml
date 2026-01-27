@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCCustvendChequeSliptextCalculator_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Extension class for CustvendChequeSliptextCalculator
+/// </summary>
+[ExtensionOf(classStr(CustvendChequeSliptextCalculator))]
+Public final class TLCCustvendChequeSliptextCalculator_Extension
+{
+    public Counter totallines;
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>determineSlipTextTitleAndEndLinesAdjustmentForChequeRecipientType</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Extension method for determineSlipTextTitleAndEndLinesAdjustmentForChequeRecipientType 
+    /// </summary>
+    /// <param name = "_bankChequeTable">_bankChequeTable</param>
+    /// <param name = "_chequeFormType">_chequeFormType</param>
+    /// <returns>slipTxtheaders</returns>
+    public container determineSlipTextTitleAndEndLinesAdjustmentForChequeRecipientType(
+        BankChequeTable _bankChequeTable,
+        ChequeFormType _chequeFormType)
+    {
+        ChequeSlipTxt chequeSlipText;
+        Counter endLines;
+        container slipTxtheaders = next determineSlipTextTitleAndEndLinesAdjustmentForChequeRecipientType(_bankChequeTable, _chequeFormType);
+        switch (_bankChequeTable.RecipientType)
+        {
+            case BankChequeRecipientType::Vend:
+                VendTable vendTable = VendTable::findByCompany(_bankChequeTable.RecipientCompany, _bankChequeTable.RecipientAccountNum);
+
+                if (vendTable)
+                {
+                    str formattedDate = date2str( _bankChequeTable.TransDate,
+                        213, // Sequence: Month, Day, Year (2 for month, 1 for day, 3 for year)
+                        DateDay::Digits2,
+                        DateSeparator::Slash,
+                        DateMonth::Digits2,
+                        DateSeparator::Slash,
+                        DateYear::Digits4);
+                    chequeSlipText = strFmt('%1     %2    %3   %4\n', vendTable.AccountNum, vendTable.name(),_bankChequeTable.RecipientTransVoucher,  formattedDate);
+                    endLines = -1;
+                    slipTxtheaders = [chequeSlipText, endLines];
+                }
+                 
+                break;
+                       
+        }
+
+        return slipTxtheaders;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>determineSlipTextTitleAndEndLinesAdjustmentForColumnHeaders</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Determine slip text title and end lines adjustment for column headers.
+    /// </summary>
+    /// <param name = "_bankChequeTable">The bank check table.</param>
+    /// <param name = "_chequeFormType">The check form type.</param>
+    /// <returns>The slip text and the end lines adjustment.</returns>
+    public container determineSlipTextTitleAndEndLinesAdjustmentForColumnHeaders(
+        BankChequeTable _bankChequeTable,
+        ChequeFormType _chequeFormType)
+    {
+        ChequeSlipTxt chequeSlipText;
+        Counter endLines;
+        container sliptextheaders;
+
+        sliptextheaders = next determineSlipTextTitleAndEndLinesAdjustmentForColumnHeaders(
+         _bankChequeTable,
+         _chequeFormType);
+        switch (_chequeFormType)
+        {
+            case ChequeFormType::USStyle,
+                ChequeFormType::CAStyle :
+
+                chequeSlipText += strFmt('%1\n\n',strMin());
+                endLines = -2;
+                sliptextheaders = [chequeSlipText, endLines];
+                break;
+
+        }
+
+        return sliptextheaders;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>determineSlipTextTitleAndEndLinesAdjustmentForChequeFormType</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Determine slip text title and end lines adjustment for check form type.
+    /// </summary>
+    /// <param name = "_bankChequeTable">The bank check table.</param>
+    /// <param name = "_chequeFormType">The check form type.</param>
+    /// <returns>The slip text and the end lines adjustment.</returns>
+    public container determineSlipTextTitleAndEndLinesAdjustmentForChequeFormType(
+        BankChequeTable _bankChequeTable,
+        ChequeFormType _chequeFormType)
+    {
+        ChequeSlipTxt chequeSlipText;
+        Counter endLines;
+        container sliptextcheqNum;
+        sliptextcheqNum = next determineSlipTextTitleAndEndLinesAdjustmentForChequeFormType(_bankChequeTable, _chequeFormType);
+        switch (_chequeFormType)
+        {
+            case ChequeFormType::USStyle,
+                ChequeFormType::CAStyle:
+
+                chequeSlipText = strMin();
+                endLines = -2;
+                sliptextcheqNum = [chequeSlipText, endLines];
+                break;
+        }
+        return sliptextcheqNum;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>determineSlipTextAndEndLinesAdjustmentForBankChequePaymTrans</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Determine slip text and end lines adjustment for <c>BankChequePaymTrans</c>.
+    /// </summary>
+    /// <param name = "bankChequePaymTrans">The bank payment transaction.</param>
+    /// <returns>The slip text and the end lines adjustment.</returns>
+    protected container determineSlipTextAndEndLinesAdjustmentForBankChequePaymTrans(BankChequePaymTrans bankChequePaymTrans)
+    {
+        ChequeSlipTxt chequeSlipText;
+        Counter endLines;
+        container slipTextLines;
+        slipTextLines = next determineSlipTextAndEndLinesAdjustmentForBankChequePaymTrans(bankChequePaymTrans);
+        FromDate invoiceDate = bankChequePaymTrans.InvoiceDate;
+        CashDiscAmount cashDiscAmount = bankChequePaymTrans.CashDiscAmountCur;
+        str formattedDate = date2str( invoiceDate,
+                        213, // Sequence: Month, Day, Year (2 for month, 1 for day, 3 for year)
+                        DateDay::Digits2,
+                        DateSeparator::Slash,
+                        DateMonth::Digits2,
+                        DateSeparator::Slash,
+                        DateYear::Digits4);
+
+        chequeSlipText += strFmt(
+            '%1 %2  %3 %4      %5   %6 %7 %8\n',
+            strLFix(bankChequePaymTrans.InvoiceVoucher,16),
+            strLFix(bankChequePaymTrans.InvoiceId, 12),
+            strLFix(formattedDate, 10),
+            strRFix(num2str(-bankChequePaymTrans.PaymentAmountCur,0, 2, -1, -1), 11),
+            strRFix(num2str(-bankChequePaymTrans.PaymentAmountCur, 0, 2, -1, -1), 11),
+            strRFix(num2str(cashDiscAmount, 0, 2, -1, -1), 8),
+            strRFix("@TLC:TLCZero",9),
+            strRFix(num2str(-bankChequePaymTrans.InvoiceAmountCur, 0, 2, -1, -1), 11));
+
+        endLines = -1;
+        slipTextLines = [chequeSlipText, endLines];
+        return slipTextLines;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>shouldPrintTotal</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Should print total.
+    /// </summary>
+    /// <param name = "_subTotalPrinted">Identifies when the sub total has been printed.</param>
+    /// <param name = "_bankChequePaymTransLines">The count of the bank check payment transaction lines.</param>
+    /// <param name = "_totalBankChequePaymTransLines">The count of the total bank check payment transaction lines.</param>
+    /// <param name = "_chequeFormType">The check form type.</param>
+    /// <returns>True when the total should be printed; otherwise false.</returns>
+    protected boolean shouldPrintTotal(boolean _subTotalPrinted, Counter _bankChequePaymTransLines, Counter _totalBankChequePaymTransLines, ChequeFormType _chequeFormType)
+    {
+        boolean shouldPrintTotal = next shouldPrintTotal(_subTotalPrinted, _bankChequePaymTransLines, _totalBankChequePaymTransLines, _chequeFormType);
+
+        _bankChequePaymTransLines = _totalBankChequePaymTransLines;
+        shouldPrintTotal = !_subTotalPrinted
+            && _totalBankChequePaymTransLines == _bankChequePaymTransLines
+            && (_chequeFormType == ChequeFormType::USStyle
+                || _chequeFormType == ChequeFormType::MXStyle
+                || _chequeFormType == ChequeFormType::CAStyle);
+        totallines = _totalBankChequePaymTransLines;
+        return shouldPrintTotal;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>determineSlipTextTitleAndEndLinesForSubTotalOrTotal</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Extension method for determineSlipTextTitleAndEndLinesForSubTotalOrTotal
+    /// </summary>
+    /// <param name = "_args">args</param>
+    /// <returns>CustVendChequeSlipTextCalcDeterminSlipTextForTotalReturn</returns>
+    protected CustVendChequeSlipTextCalcDeterminSlipTextForTotalReturn determineSlipTextTitleAndEndLinesForSubTotalOrTotal(CustVendChequeSlipTextCalcDeterminSlipTextForTotalParameters _args)
+    {
+        str comment;
+        CustVendChequeSlipTextCalcDeterminSlipTextForTotalReturn totalReturn = next determineSlipTextTitleAndEndLinesForSubTotalOrTotal(_args);
+        if (totallines >= 9)
+        {
+            comment = "@TLC:TLCChequeComment";
+           // totalReturn.chequeSlipTxt = strFmt('\n\n\n       %1', comment);
+            totalReturn.chequeSlipTxt ='';
+        }
+        else
+        {
+            totalReturn.chequeSlipTxt = strFmt('\n%1%2      %3                      %4', strLFix(_args.chequeSlipTxtLabel, 42),num2str(_args.TotalAmountCur, 11, 2, -1, -1),num2str(_args.TotalAmountCur, 11, 2, -1, -1), num2str(_args.TotalAmountCur, 11, 2, -1, -1));
+        }
+
+        return totalReturn;
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>fillSlipText</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Extension method for filltext
+    /// </summary>
+    /// <param name = "_bankChequeTable">_bankChequeTable</param>
+    /// <param name = "_startLines">_startLines</param>
+    /// <param name = "_endLines">_endLines</param>
+    /// <param name = "_totalBankChequePaymTransLines">_totalBankChequePaymTransLines</param>
+    /// <param name = "_chequeFormType">_chequeFormType</param>
+    /// <returns>filltext</returns>
+    public container fillSlipText(
+        BankChequeTable _bankChequeTable,
+        Counter _startLines,
+        Counter _endLines,
+        Counter _totalBankChequePaymTransLines,
+        ChequeFormType _chequeFormType)
+    {
+        container filltext = next fillSlipText(_bankChequeTable, _startLines, _endLines, _totalBankChequePaymTransLines, _chequeFormType );
+        if (conPeek(filltext,2) > 9)
+        {
+            filltext = conPoke(filltext,2, 9);
+        }
+        return filltext;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

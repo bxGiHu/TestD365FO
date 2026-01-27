@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLCVendCertification_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Extension for the VendCertification table to automatically manage line numbers (TLCLineNumber).
+/// This extension ensures new records have a unique line number, sequentially increasing from the current maximum.
+/// </summary>
+/// Added by MV on 09/SEP/2025 for PBI: TLCVendorCertificationsAttachments_1442
+[ExtensionOf(tableStr(VendCertification))]
+final class TLCVendCertification_Extension
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>initValue</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Initializes the extended VendCertification table record.
+    /// Ensures the TLCLineNumber is set to the next available line number upon initialization.
+    /// </summary>
+    public void initValue()
+    {
+        next initValue();
+        this.TLCLineNumber = this.getNextLineNumber();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>insert</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Inserts the extended VendCertification table record.
+    /// Validates that TLCLineNumber is assigned before executing the insert operation.
+    /// </summary>
+    public void insert()
+    {
+        if (!this.TLCLineNumber)
+        {
+            this.TLCLineNumber = this.getNextLineNumber();
+        }
+        next insert();
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>getNextLineNumber</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Retrieves the next available line number for TLCLineNumber.
+    /// Calculates the next line number by obtaining the maximum current line number and incrementing it by one.
+    /// </summary>
+    /// <returns>
+    /// Returns the next available line number as a 'LineNumber' type.
+    /// </returns>
+    public LineNumber getNextLineNumber()
+    {
+        VendCertification VendCertification;
+
+        select maxof(TLCLineNumber) from VendCertification;
+
+        return VendCertification.TLCLineNumber + 1;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

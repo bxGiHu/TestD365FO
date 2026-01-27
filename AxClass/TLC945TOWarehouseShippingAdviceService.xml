@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>TLC945TOWarehouseShippingAdviceService</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Service class to run the purchase order process operations
+/// </summary>
+public class TLC945TOWarehouseShippingAdviceService extends SysOperationServiceBase
+{
+  
+
+  
+
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>processOperation</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Process operation method to run the logic
+    /// </summary>
+    /// <param name = "_dataContract">Contract class</param>
+    public void processOperation(TLC945TOWarehouseShippingAdviceContact _dataContract)
+    {
+        Query                                           query = new Query(_dataContract.parmQuery());
+        TLC945TOWarehouseShippingAdviceHeaderTable      tLC945TOWarehouseShippingAdviceHeaderTable, tLC945TOWarehouseShippingAdviceHeaderTableUpdate;
+        TLC945TOWarehouseShippingAdviceLineTable        tLC945TOWarehouseShippingAdviceLineTable,tLC945TOWarehouseShippingAdviceLineTableGroups;
+        //TLC945TOWarehouseShippingAdviceHeaderTable   tLC945TOWarehouseShippingAdviceHeaderUpdate,tLC945TOWarehouseShippingAdviceHeaderError;
+        TLC945TOWarehouseShippingAdviceLineTable     tLC945TOWarehouseShippingAdviceLineCW, tLC945TOWarehouseShippingAdviceLineQty;
+
+     //   TLC_944InboundPOReceiptHeaderEntityTable        inboundPOReceiptHeaderEntityTableStatusUpdate;
+        WHSCatchWeightTag                               wHSCatchWeightTagfind;
+        //InventTransferTable                             inventTransferTable;
+        InventTransferLine                              inventTransferLineCheckLicensePlateId;
+        InventTransferId                                transferId;
+        WHSShipmentTable                                whsShipmentTableTLC;
+        PdsCatchWeightItem                              pdsCatchWeightItemExists;
+        WHSWorkTable                                    whsWorkTableBuild;
+        WHSWorkTable                                    whsWorkTableTLC;
+        WHSWorkLine                                     whsWorkLineTLC;
+
+        QueryRun queryRun = new QueryRun(query);
+
+            
+        while (queryRun.next())
+        {
+            try
+            {
+               
+                tLC945TOWarehouseShippingAdviceHeaderTable = queryRun.get(tableNum(TLC945TOWarehouseShippingAdviceHeaderTable));
+            
+                transferId = tLC945TOWarehouseShippingAdviceHeaderTable.TransferId;
+                
+                //WHSTargetLicensePlateId     whsTargetLicensePlateId;
+                WHSLicensePlateId           licensePlateId;
+              
+                InventDim                   inventDimLicensePlate;
+
+
+                while select tLC945TOWarehouseShippingAdviceLineTable group by tLC945TOWarehouseShippingAdviceLineTable.TransferId, tLC945TOWarehouseShippingAdviceLineTable.ItemId, tLC945TOWarehouseShippingAdviceLineTable.WorkId, tLC945TOWarehouseShippingAdviceLineTable.inventBatchId, tLC945TOWarehouseShippingAdviceLineTable.LicensePlateId
+                    where  tLC945TOWarehouseShippingAdviceLineTable.TransferId    ==  tLC945TOWarehouseShippingAdviceHeaderTable.TransferId
+                {
+
+                    select firstonly inventTransferLineCheckLicensePlateId
+                        where inventTransferLineCheckLicensePlateId.TransferId == tLC945TOWarehouseShippingAdviceLineTable.TransferId
+                            &&  inventTransferLineCheckLicensePlateId.ItemId == tLC945TOWarehouseShippingAdviceLineTable.ItemId  ;
+                    if (inventTransferLineCheckLicensePlateId.RecId)
+                    {
+                        licensePlateId = tLC945TOWarehouseShippingAdviceLineTable.LicensePlateId;
+                        inventDimLicensePlate =  inventTransferLineCheckLicensePlateId.inventDim() ;
+                   
+                        if (licensePlateId != inventDimLicensePlate.LicensePlateId)
+                        {
+                            licensePlateId = TLC945TOWarehouseShippingAdviceService::tlcLicensePlateId( inventTransferLineCheckLicensePlateId.ItemId,licensePlateId);
+                        }  
+                    }
+
+                    select firstonly tLC945TOWarehouseShippingAdviceLineTableGroups
+                        where tLC945TOWarehouseShippingAdviceLineTableGroups.TransferId == tLC945TOWarehouseShippingAdviceLineTable.TransferId
+                            &&  tLC945TOWarehouseShippingAdviceLineTableGroups.ItemId == tLC945TOWarehouseShippingAdviceLineTable.ItemId 
+                            &&  tLC945TOWarehouseShippingAdviceLineTableGroups.WorkId == tLC945TOWarehouseShippingAdviceLineTable.WorkId
+                            &&  tLC945TOWarehouseShippingAdviceLineTableGroups.inventBatchId == tLC945TOWarehouseShippingAdviceLineTable.inventBatchId
+                            &&  tLC945TOWarehouseShippingAdviceLineTableGroups.LicensePlateId == tLC945TOWarehouseShippingAdviceLineTable.LicensePlateId ;
+
+                    if (tLC945TOWarehouseShippingAdviceLineTableGroups.CWTagUnitId)
+                    {
+                        select firstonly  wHSCatchWeightTagfind
+                                where wHSCatchWeightTagfind.TagNumber ==  tLC945TOWarehouseShippingAdviceLineTableGroups.CWTagId
+                                     && wHSCatchWeightTagfind.ItemId ==  tLC945TOWarehouseShippingAdviceLineTableGroups.ItemId  ;
+                        if (!wHSCatchWeightTagfind)
+                        {
+                            throw error ("@TLC:TLCTagNotAvailable");
+                        }
+                    }
+
+                    select firstonly whsShipmentTableTLC
+                            where whsShipmentTableTLC.ShipmentId == tLC945TOWarehouseShippingAdviceHeaderTable.ShipmentId;
+
+                    ttsbegin;
+                    whsShipmentTableTLC.selectForUpdate(true);
+                    whsShipmentTableTLC.TLCReturnablePallets = tLC945TOWarehouseShippingAdviceLineTableGroups.CHEPPalletCount;
+                    whsShipmentTableTLC.doUpdate();
+                    ttscommit;
+
+                    select firstonly pdsCatchWeightItemExists
+                    where pdsCatchWeightItemExists.ItemId == tLC945TOWarehouseShippingAdviceLineTableGroups.ItemId;
+                
+                    select firstonly WorkBuildId,WorkId from whsWorkTableBuild
+                        where whsWorkTableBuild.WorkId == tLC945TOWarehouseShippingAdviceLineTableGroups.WorkId;
+                   
+                    if(pdsCatchWeightItemExists)
+                    {
+                        TLC945TOWorkCompletionAutomateProcess::completeWorkForCWItems(whsWorkTableBuild.WorkBuildId,whsWorkTableBuild.WorkId,tLC945TOWarehouseShippingAdviceLineTableGroups.ItemId,tLC945TOWarehouseShippingAdviceLineTableGroups.LicensePlateId,tLC945TOWarehouseShippingAdviceLineTableGroups.CWTagId,tLC945TOWarehouseShippingAdviceLineTableGroups.CWUnitId,tLC945TOWarehouseShippingAdviceLineTableGroups.TargetLicensePlateId);
+                    }
+                    else
+                    {
+                        TLC945TOWorkCompletionAutomateProcess::completeWork(whsWorkTableBuild.WorkBuildId,whsWorkTableBuild.WorkId,tLC945TOWarehouseShippingAdviceLineTableGroups.ItemId,tLC945TOWarehouseShippingAdviceLineTableGroups.LicensePlateId,tLC945TOWarehouseShippingAdviceLineTableGroups.TargetLicensePlateId);
+                    }
+
+                    select firstonly whsWorkTableTLC
+                    where whsWorkTableTLC.WorkId == tLC945TOWarehouseShippingAdviceLineTableGroups.WorkId;
+
+                    if(whsWorkTableTLC.WorkStatus == WHSWorkStatus::Closed)
+                    {
+                        select firstonly tLC945TOWarehouseShippingAdviceHeaderTableUpdate
+                        where tLC945TOWarehouseShippingAdviceHeaderTableUpdate.TransferId == tLC945TOWarehouseShippingAdviceHeaderTable.TransferId;
+
+                        ttsbegin;
+                        tLC945TOWarehouseShippingAdviceHeaderTableUpdate.selectForUpdate(true);
+                        tLC945TOWarehouseShippingAdviceHeaderTableUpdate.OrderStatus = TLC944OrderStatus::Completed;
+                        tLC945TOWarehouseShippingAdviceHeaderTableUpdate.doUpdate();
+
+                        select firstonly whsWorkLineTLC
+                        where whsWorkLineTLC.WorkId == whsWorkTableTLC.WorkId
+                           && whsWorkLineTLC.WorkType  == WHSWorkType::Pick
+                           && whsWorkLineTLC.ItemId == tLC945TOWarehouseShippingAdviceLineTable.ItemId;
+
+                        whsWorkLineTLC.selectForUpdate(true);
+                        if(pdsCatchWeightItemExists)
+                        {
+                            select sum(CWTagWeight),sum(CWQty) from tLC945TOWarehouseShippingAdviceLineCW
+                                where tLC945TOWarehouseShippingAdviceLineCW.TransferId == tLC945TOWarehouseShippingAdviceHeaderTable.TransferId
+                                        && tLC945TOWarehouseShippingAdviceLineCW.WorkId  == tLC945TOWarehouseShippingAdviceLineTable.WorkId;
+
+                            if(tLC945TOWarehouseShippingAdviceLineTableGroups.CWUnitId && whsWorkLineTLC.WorkType == WHSParameters::find().TLCWorkType)
+                            {
+                                whsWorkLineTLC.CapturedWeight = tLC945TOWarehouseShippingAdviceLineCW.CWTagWeight;
+                            }
+                            if(tLC945TOWarehouseShippingAdviceLineTableGroups.CWUnitId)
+                            {
+                                whsWorkLineTLC.adjustWorkLineQuantities(tLC945TOWarehouseShippingAdviceLineCW.CWQty);
+                            }
+
+                           
+                        }
+                        else
+                        {
+                            select sum(QtyTransfer) from tLC945TOWarehouseShippingAdviceLineQty
+                                where tLC945TOWarehouseShippingAdviceLineQty.TransferId == tLC945TOWarehouseShippingAdviceHeaderTable.TransferId 
+                            && tLC945TOWarehouseShippingAdviceLineQty.WorkId  == tLC945TOWarehouseShippingAdviceLineTable.WorkId;
+
+                            whsWorkLineTLC.adjustWorkLineQuantities(tLC945TOWarehouseShippingAdviceLineQty.QtyTransfer);
+                        }
+                        ttscommit;
+                    }
+                }
+              
+            }
+               
+            catch
+            {
+                ttsbegin;
+                select firstonly forupdate tLC945TOWarehouseShippingAdviceHeaderTableUpdate
+                    where tLC945TOWarehouseShippingAdviceHeaderTableUpdate.TransferId == transferId;
+                if (tLC945TOWarehouseShippingAdviceHeaderTableUpdate.RecId)
+                {
+                    tLC945TOWarehouseShippingAdviceHeaderTableUpdate.OrderStatus = TLC944OrderStatus::Error;
+                    tLC945TOWarehouseShippingAdviceHeaderTableUpdate.doUpdate();
+                }
+                ttscommit;
+                continue;
+            }
+              
+               
+        }
+     
+    
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>tlcLicensePlateId</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// License plate from inventory
+    /// </summary>
+    /// <param name = "_itemId">Item Id</param>
+    /// <param name = "_whsTLCLicensePlateId">WHSLicensePlateId</param>
+    /// <returns>WHSTargetLicensePlateId</returns>
+    static WHSTargetLicensePlateId tlcLicensePlateId(ItemId  _itemId, WHSLicensePlateId _whsTLCLicensePlateId)
+    {
+        WHSLicensePlate          whsLicensePlate;
+        WHSTargetLicensePlateId  targetLicensePlateId;
+
+        select firstonly whsLicensePlate where whsLicensePlate.LicensePlateId == _whsTLCLicensePlateId;
+
+        if( whsLicensePlate)
+        {
+            targetLicensePlateId  = _whsTLCLicensePlateId;
+        }
+        else
+        {
+            throw error ("@TLC:TLCLPNNotAvailable");
+        }
+
+        return targetLicensePlateId;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>
